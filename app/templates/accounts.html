@@ -37,6 +37,37 @@ document.getElementById('addForm').onsubmit = async (e) => {
     msg.style.color = '#8a8a99';
     msg.innerText = 'Сохранение...';
     
+    try {
+        const res = await fetch('/api/accounts', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                phone: document.getElementById('phone').value,
+                session_string: document.getElementById('session').value
+            })
+        });
+        
+        const data = await res.json();
+        
+        if (res.ok) {
+            msg.style.color = '#22c55e';
+            msg.innerText = 'Аккаунт успешно добавлен и зашифрован!';
+            document.getElementById('addForm').reset();
+            loadAccounts();
+        } else {
+            msg.style.color = '#ef4444';
+            msg.innerText = data.detail || 'Ошибка сервера';
+        }
+    } catch (err) {
+        msg.style.color = '#ef4444';
+        msg.innerText = 'Ошибка соединения';
+    }
+}; = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('msg');
+    msg.style.color = '#8a8a99';
+    msg.innerText = 'Сохранение...';
+    
     const res = await fetch('/api/accounts', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
