@@ -32,6 +32,6 @@ async def login_page(request: Request):
 
 @app.get("/")
 async def root(request: Request):
-    if not request.cookies.get("rc_token"):
-        return RedirectResponse("/login", status_code=302)
+    # if not request.cookies.get("rc_token"):
+    #     return RedirectResponse("/login", status_code=302)
     return templates.TemplateResponse("dashboard.html", {"request": request})
