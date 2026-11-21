@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RedCube — Панель</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="dot"></span> REDCUBE</div>
+    <nav>
+      <a href="/" class="active">Dashboard</a>
+      <a href="#">Accounts</a>
+      <a href="#">Import ZIP</a>
+      <a href="#">Checks</a>
+      <a href="#">Referral</a>
+      <a href="#">Logs</a>
+      <a href="#">Statistics</a>
+      <a href="#">Settings</a>
+    </nav>
+    <div class="side-foot">
+      <span class="conn">● online</span>
+    </div>
+  </aside>
+  <main class="content">
+    <header class="topbar">
+      <h1>{% block title %}Dashboard{% endblock %}</h1>
+      <div class="status"><span class="pulse"></span> system active</div>
+    </header>
+    <section class="view">
+      {% block content %}{% endblock %}
+    </section>
+  </main>
+</div>
+</body>
+</html>
