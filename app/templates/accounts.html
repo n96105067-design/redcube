@@ -14,17 +14,40 @@
 <div class="card">
     <div class="k">Список аккаунтов</div>
     <div class="list" id="accList">
-        <!-- Сюда будут падать аккаунты -->
+        <div style="color:#8a8a99; font-size:13px;">Загрузка...</div>
     </div>
 </div>
 
-accs.forEach(a => {
+<script>
+async function loadAccounts() {
+    try {
+        const res = await fetch('/api/accounts');
+        const list = document.getElementById('accList');
+        
+        if (!res.ok) {
+            list.innerHTML = '<div style="color:#ef4444; font-size:13px;">Ошибка загрузки</div>';
+            return;
+        }
+        
+        const accs = await res.json();
+        list.innerHTML = accs.length ? '' : '<div style="color:#8a8a99; font-size:13px;">Пока пусто</div>';
+        
+        accs.forEach(a => {
             list.innerHTML += `
             <div class="row" style="justify-content: space-between;">
                 <div><span class="badge run">${a.status}</span> ${a.phone}</div>
                 <button onclick="runAcc(${a.id})" style="background:#7c3aed; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Запустить</button>
             </div>`;
         });
+    } catch (e) {
+        document.getElementById('accList').innerHTML = '<div style="color:#ef4444; font-size:13px;">Ошибка сети</div>';
+    }
+}
+
+async function runAcc(id) {
+    alert("Запускаю аккаунт в фоне. Проверь логи в Render через 5 секунд!");
+    await fetch('/api/accounts/' + id + '/run', { method: 'POST' });
+}
 
 document.getElementById('addForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -42,7 +65,6 @@ document.getElementById('addForm').onsubmit = async (e) => {
             })
         });
         
-        // Читаем ответ как текст, чтобы увидеть даже HTML-ошибку
         const textData = await res.text();
         
         if (res.ok) {
@@ -53,18 +75,14 @@ document.getElementById('addForm').onsubmit = async (e) => {
         } else {
             msg.style.color = '#ef4444';
             msg.innerText = 'Ошибка сервера!';
-            alert("СЕРВЕР ВЕРНУЛ ОШИБКУ:\n\n" + textData);
+            alert("ОШИБКА:\n\n" + textData);
         }
     } catch (err) {
         msg.style.color = '#ef4444';
         msg.innerText = 'Ошибка соединения';
-        alert("ОШИБКА СЕТИ:\n\n" + err.message);
     }
 };
-async function runAcc(id) {
-    alert("Запускаю аккаунт в фоне. Проверь логи в Render через 5 секунд!");
-    await fetch('/api/accounts/' + id + '/run', { method: 'POST' });
-}
+
 loadAccounts();
 </script>
 {% endblock %}
