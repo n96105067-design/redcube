@@ -2,19 +2,18 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from cryptography.fernet import Fernet, InvalidToken
 from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
 from app.config import get_settings
 
-_pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_TTL = timedelta(hours=12)
 
 def hash_password(raw: str) -> str:
-    return _pwd.hash(raw)
+    return bcrypt.hashpw(raw.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 def verify_password(raw: str, hashed: str) -> bool:
     try:
-        return _pwd.verify(raw, hashed)
+        return bcrypt.checkpw(raw.encode('utf-8'), hashed.encode('utf-8'))
     except Exception:
         return False
 
