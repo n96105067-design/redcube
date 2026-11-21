@@ -1,11 +1,9 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from app.config import get_settings
 from app.database import init_db
-from app.routers import auth
+from app.routers import auth, dashboard, accounts, checks
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -14,11 +12,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="RedCube Automation", version="1.0.0", lifespan=lifespan)
 
-# Временно отключим статику и шаблоны, чтобы сервер запустился без них
-# app.mount("/static", StaticFiles(directory="app/static"), name="static")
-# templates = Jinja2Templates(directory="app/templates")
-
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
+app.include_router(accounts.router, prefix="/api/accounts", tags=["accounts"])
+app.include_router(checks.router, prefix="/api/checks", tags=["checks"])
 
 @app.get("/healthz")
 async def healthz():
@@ -26,4 +23,4 @@ async def healthz():
 
 @app.get("/")
 async def root():
-    return JSONResponse({"status": "RedCube API is running. Frontend coming soon."})
+    return JSONResponse({"status": "RedCube API is running.", "version": "1.0.0"})
