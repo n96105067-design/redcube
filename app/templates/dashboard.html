@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="grid-4">
+  <div class="card accent">
+    <div class="k">Всего аккаунтов</div>
+    <div class="v">25</div>
+  </div>
+  <div class="card">
+    <div class="k">Обработано</div>
+    <div class="v">18</div>
+  </div>
+  <div class="card">
+    <div class="k">Успех / Ошибка</div>
+    <div class="v">14 / 4</div>
+  </div>
+  <div class="card">
+    <div class="k">Чеков создано</div>
+    <div class="v">12</div>
+  </div>
+</div>
+<div class="grid-2" style="margin-top: 14px;">
+  <div class="card">
+    <div class="k">Последние события</div>
+    <div class="list">
+      <div class="row"><span class="badge ok">OK</span> acc1 прошел сценарий <span class="t">2 мин назад</span></div>
+      <div class="row"><span class="badge run">SPIN</span> acc2 крутит 2-й спин <span class="t">5 мин назад</span></div>
+      <div class="row"><span class="badge err">ERR</span> acc3 таймаут <span class="t">10 мин назад</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="k">Очки / Спины</div>
+    <div class="v" style="margin-top:20px;">1 240 pts</div>
+    <div style="color:#8a8a99; font-size:13px; margin-top:10px;">Спин 1: ✅ | Спин 2: ✅</div>
+  </div>
+</div>
+{% endblock %}
