@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedCube — Вход</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body style="display:flex; align-items:center; justify-content:center; height:100vh;">
+  <div class="card" style="width: 100%; max-width: 320px;">
+    <h2 style="margin-bottom: 20px; text-align: center;">REDCUBE</h2>
+    <form id="loginForm">
+      <input type="text" id="username" placeholder="Логин" required style="width:100%; padding:10px; margin-bottom:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px;">
+      <input type="password" id="password" placeholder="Пароль" required style="width:100%; padding:10px; margin-bottom:20px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px;">
+      <button type="submit" style="width:100%; padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Войти</button>
+      <p id="error" style="color:#ef4444; font-size:12px; text-align:center; margin-top:10px; display:none;">Неверный логин или пароль</p>
+    </form>
+  </div>
+  <script>
+    document.getElementById('loginForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          username: document.getElementById('username').value,
+          password: document.getElementById('password').value
+        })
+      });
+      if (res.ok) window.location.href = '/';
+      else document.getElementById('error').style.display = 'block';
+    };
+  </script>
+</body>
+</html>
