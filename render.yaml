@@ -1,0 +1,20 @@
+databases:
+  - name: redcube-db
+    plan: free
+    databaseName: redcube
+    user: redcube
+
+services:
+  - type: web
+    name: redcube-web
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: DATABASE_URL
+        fromDatabase:
+          name: redcube-db
+          property: connectionString
