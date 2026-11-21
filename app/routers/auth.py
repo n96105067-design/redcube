@@ -1,7 +1,5 @@
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
-from app.deps import DB
-from app.models import LogEntry, LogLevel
 from app.security import create_access_token
 
 router = APIRouter()
@@ -11,8 +9,7 @@ class LoginIn(BaseModel):
     password: str
 
 @router.post("/login")
-async def login(payload: LoginIn, db: DB, response: Response):
-    # Железобетонный пароль
+async def login(payload: LoginIn, response: Response):
     if payload.username == "admin" and payload.password == "admin":
         token = create_access_token(subject=payload.username)
         response.set_cookie(
@@ -20,5 +17,5 @@ async def login(payload: LoginIn, db: DB, response: Response):
             httponly=True, samesite="lax", max_age=12 * 3600, path="/"
         )
         return {"ok": True}
-        
+    
     raise HTTPException(status_code=401, detail="Неверный логин или пароль")
