@@ -18,27 +18,13 @@
     </div>
 </div>
 
-<script>
-async function loadAccounts() {
-    try {
-        const res = await fetch('/api/accounts');
-        const list = document.getElementById('accList');
-        
-        if (!res.ok) {
-            list.innerHTML = `<div style="color:#ef4444; font-size:13px;">Ошибка загрузки списка</div>`;
-            return;
-        }
-        
-        const accs = await res.json();
-        list.innerHTML = accs.length ? '' : '<div style="color:#8a8a99; font-size:13px;">Пока пусто</div>';
-        
-        accs.forEach(a => {
-            list.innerHTML += `<div class="row"><span class="badge run">${a.status}</span> ${a.phone} <span class="t">${a.created_at.slice(0,10)}</span></div>`;
+accs.forEach(a => {
+            list.innerHTML += `
+            <div class="row" style="justify-content: space-between;">
+                <div><span class="badge run">${a.status}</span> ${a.phone}</div>
+                <button onclick="runAcc(${a.id})" style="background:#7c3aed; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Запустить</button>
+            </div>`;
         });
-    } catch (e) {
-        document.getElementById('accList').innerHTML = '<div style="color:#ef4444; font-size:13px;">Ошибка сети</div>';
-    }
-}
 
 document.getElementById('addForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -75,7 +61,10 @@ document.getElementById('addForm').onsubmit = async (e) => {
         alert("ОШИБКА СЕТИ:\n\n" + err.message);
     }
 };
-
+async function runAcc(id) {
+    alert("Запускаю аккаунт в фоне. Проверь логи в Render через 5 секунд!");
+    await fetch('/api/accounts/' + id + '/run', { method: 'POST' });
+}
 loadAccounts();
 </script>
 {% endblock %}
