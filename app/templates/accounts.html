@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Accounts{% endblock %}
+{% block content %}
+<div class="card" style="margin-bottom: 20px;">
+    <div class="k">Добавить аккаунт</div>
+    <form id="addForm" style="margin-top: 15px; display: flex; flex-direction: column; gap: 10px;">
+        <input type="text" id="phone" placeholder="Номер (например, +79991234567)" required style="padding:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px;">
+        <textarea id="session" placeholder="StringSession (начинается на 1BVtsOK...)" required style="padding:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px; min-height: 80px;"></textarea>
+        <button type="submit" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Сохранить</button>
+    </form>
+    <p id="msg" style="margin-top:10px; font-size:13px;"></p>
+</div>
+
+<div class="card">
+    <div class="k">Список аккаунтов</div>
+    <div class="list" id="accList">
+        <!-- Сюда будут падать аккаунты -->
+    </div>
+</div>
+
+<script>
+async function loadAccounts() {
+    const res = await fetch('/api/accounts');
+    if(!res.ok) return;
+    const accs = await res.json();
+    const list = document.getElementById('accList');
+    list.innerHTML = accs.length ? '' : '<div style="color:#8a8a99; font-size:13px;">Пока пусто</div>';
+    
+    accs.forEach(a => {
+        list.innerHTML += `<div class="row"><span class="badge run">${a.status}</span> ${a.phone} <span class="t">${a.created_at.slice(0,10)}</span></div>`;
+    });
+}
+
+document.getElementById('addForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('msg');
+    msg.style.color = '#8a8a99';
+    msg.innerText = 'Сохранение...';
+    
+    const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            phone: document.getElementById('phone').value,
+            session_string: document.getElementById('session').value
+        })
+    });
+    
+    if (res.ok) {
+        msg.style.color = '#22c55e';
+        msg.innerText = 'Аккаунт успешно добавлен и зашифрован!';
+        document.getElementById('addForm').reset();
+        loadAccounts();
+    } else {
+        const err = await res.json();
+        msg.style.color = '#ef4444';
+        msg.innerText = err.detail || 'Ошибка';
+    }
+};
+
+loadAccounts();
+</script>
+{% endblock %}
