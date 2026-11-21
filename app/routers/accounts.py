@@ -1,9 +1,11 @@
-from fastapi import APIRouter, HTTPException
+import asyncio
+from fastapi import APIRouter, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 from sqlalchemy import select
 from app.deps import DB, User
 from app.models import Account, AccountStatus
 from app.security import encrypt_session
+from app.services.runner import run_scenario
 
 router = APIRouter()
 
@@ -24,9 +26,8 @@ async def list_accounts(db: DB, _: User):
 async def add_account(payload: AccountIn, db: DB, _: User):
     existing = await db.execute(select(Account).where(Account.phone == payload.phone))
     if existing.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="Аккаунт с таким номером уже существует")
+        raise HTTPException(status_code=400, detail="Аккаунт уже существует")
     
-    # Шифруем строку сессии перед сохранением
     enc_session = encrypt_session(payload.session_string)
     new_acc = Account(
         phone=payload.phone, 
@@ -36,3 +37,17 @@ async def add_account(payload: AccountIn, db: DB, _: User):
     db.add(new_acc)
     await db.commit()
     return {"ok": True, "message": "Аккаунт добавлен"}
+
+# НОВЫЙ РОУТ ДЛЯ ЗАПУСКА
+@router.post("/{account_id}/run")
+async def run_account(account_id: int, background_tasks: BackgroundTasks, db: DB, _: User):
+    result = await db.execute(select(Account).where(Account.id == account_id))
+    acc = result.scalar_one_or_none()
+    
+    if not acc:
+        raise HTTPException(status_code=404, detail="Аккаунт не найден")
+        
+    # Запускаем в фоне, чтобы не вешать браузер
+    background_tasks.add_task(run_scenario, acc.id, acc.session_enc)
+    
+    return {"ok": True, "message": "Сценарий запущен в фоне"}
