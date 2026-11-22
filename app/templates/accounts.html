@@ -12,7 +12,10 @@
 </div>
 
 <div class="card">
-    <div class="k">Список аккаунтов</div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <div class="k">Список аккаунтов</div>
+        <button onclick="runAll()" style="background:linear-gradient(90deg,#e11d48,#7c3aed); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Запустить все</button>
+    </div>
     <div class="list" id="accList">
         <div style="color:#8a8a99; font-size:13px;">Загрузка...</div>
     </div>
@@ -57,6 +60,13 @@ async function runAcc(id) {
     } catch (e) {
         alert("Ошибка сети: " + e.message);
     }
+}
+
+async function runAll() {
+    if(!confirm("Запустить все новые аккаунты?")) return;
+    alert("Запускаю очередь...");
+    await fetch('/api/accounts/run-all', { method: 'POST', credentials: 'include' });
+    setTimeout(loadAccounts, 3000);
 }
 
 document.getElementById('addForm').onsubmit = async (e) => {
