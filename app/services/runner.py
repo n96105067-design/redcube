@@ -7,7 +7,7 @@ from app.models import LogEntry, LogLevel, Account, AccountStatus, Check, CheckS
 from app.database import get_session_factory
 
 async def run_scenario(account_id: int, encrypted_session: str):
-    print(f"=== [{account_id}] ЗАПУСК ПОЛНОГО СЦЕНАРИЯ ===", flush=True)
+    print(f"=== [{account_id}] ЗАПУСК СЦЕНАРИЯ С ОТЛАДКОЙ ===", flush=True)
     session_factory = get_session_factory()
     
     async with session_factory() as db:
@@ -25,16 +25,15 @@ async def run_scenario(account_id: int, encrypted_session: str):
 
             bot = await client.get_entity("redcubebetbot")
 
-            # Умная функция: сканирует последние 5 сообщений в поисках нужной кнопки
             async def click_btn(text_match, delay=3):
                 await asyncio.sleep(delay)
-                msgs = await client.get_messages(bot, limit=5) # Берем 5 сообщений!
+                msgs = await client.get_messages(bot, limit=15) # Берем 15 сообщений!
                 for msg in msgs:
                     if not msg.buttons: continue
                     for row in msg.buttons:
                         for btn in row:
                             if text_match.lower() in btn.text.lower():
-                                print(f"[{account_id}] Нажимаю: {btn.text}", flush=True)
+                                print(f"[{account_id}] НАЖИМАЮ КНОПКУ: {btn.text}", flush=True)
                                 await msg.click(text=btn.text)
                                 return True
                 return False
@@ -44,7 +43,7 @@ async def run_scenario(account_id: int, encrypted_session: str):
             await client.send_message(bot, "/start")
             await asyncio.sleep(3)
             
-            msgs = await client.get_messages(bot, limit=5)
+            msgs = await client.get_messages(bot, limit=15)
             for msg in msgs:
                 if msg.buttons:
                     for row in msg.buttons:
@@ -58,61 +57,35 @@ async def run_scenario(account_id: int, encrypted_session: str):
                                 except: pass
                                 
             await click_btn("проверить", delay=2)
+            
+            print(f"[{account_id}] Отправка повторного /start...", flush=True)
             await client.send_message(bot, "/start")
-            await asyncio.sleep(3)
+            await asyncio.sleep(5) # Даем боту время прислать все сообщения
+
+            # --- ОТЛАДКА: ПЕЧАТАЕМ ВСЕ КНОПКИ ---
+            print(f"--- [{account_id}] РЕНТГЕН МЕНЮ ---", flush=True)
+            debug_msgs = await client.get_messages(bot, limit=15)
+            for i, msg in enumerate(debug_msgs):
+                text = (msg.text or "[Медиа]")[:40].replace("\n", " ")
+                print(f"MSG {i}: {text}", flush=True)
+                if msg.buttons:
+                    for row in msg.buttons:
+                        for btn in row:
+                            print(f"   >>> КНОПКА: '{btn.text}'", flush=True)
+            print(f"---------------------------------", flush=True)
+            # -----------------------------------
 
             # 2. БОНУС СПИН
-            print(f"[{account_id}] Ищу 'Бонус спин'...", flush=True)
             if await click_btn("бонус спин", delay=2):
-                await click_btn("крутить", delay=6) # Первый спин
+                await click_btn("крутить", delay=6)
                 await click_btn("забрать спин", delay=4)
-                await click_btn("крутить", delay=6) # Второй спин
+                await click_btn("крутить", delay=6)
                 print(f"[{account_id}] Оба спина прокручены!", flush=True)
             else:
-                print(f"[{account_id}] Кнопка 'Бонус спин' не найдена", flush=True)
-
-            # 3. СОЗДАНИЕ ЧЕКА
-            print(f"[{account_id}] Переход в 'Чеки'...", flush=True)
-            await client.send_message(bot, "/start")
-            await asyncio.sleep(3)
-            
-            if await click_btn("чеки", delay=2):
-                await click_btn("создать чек", delay=3)
-                await click_btn("0.1 usd", delay=3) 
-                await click_btn("активаций", delay=3) 
-                await click_btn("копировать", delay=3) 
-                
-                # 4. ПАРСИМ ССЫЛКУ
-                print(f"[{account_id}] Вытаскиваю ссылку на чек...", flush=True)
-                final_msgs = await client.get_messages(bot, limit=3)
-                for msg in final_msgs:
-                    text = msg.text or ""
-                    match = re.search(r'(https://t\.me/redcubebetbot\?start=[a-zA-Z0-9_]+)', text)
-                    if match:
-                        check_link = match.group(1)
-                        print(f"[{account_id}] УСПЕХ! ССЫЛКА: {check_link}", flush=True)
-                        
-                        new_check = Check(
-                            account_id=account_id,
-                            amount_usd=0.10,
-                            activations=1,
-                            link=check_link,
-                            status=CheckStatus.CREATED
-                        )
-                        db.add(new_check)
-                        acc = await db.get(Account, account_id)
-                        if acc: acc.status = AccountStatus.CHECKED
-                        await db.commit()
-                        break
+                print(f"[{account_id}] Кнопка 'Бонус спин' НЕ НАЙДЕНА В 15 СООБЩЕНИЯХ", flush=True)
 
         except Exception as e:
             print(f"!!! [{account_id}] ОШИБКА: {e}", flush=True)
-            traceback.print_exc()
-            acc = await db.get(Account, account_id)
-            if acc:
-                acc.status = AccountStatus.ERROR
-                acc.last_error = str(e)
-            await db.commit()
         finally:
             print(f"=== [{account_id}] ЗАВЕРШЕНО ===", flush=True)
             await client.disconnect()
