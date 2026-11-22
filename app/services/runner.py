@@ -11,15 +11,31 @@ async def run_scenario(account_id: int, encrypted_session: str):
     async with session_factory() as db:
         client = get_tg_client(encrypted_session)
         
-        bot_username = "redcubebetbot"
+        try:
+            acc = await db.get(Account, account_id)
+            if acc:
+                acc.status = AccountStatus.ACTIVE
+                await db.commit()
+
+            print(f"[{account_id}] Подключение к Telegram...", flush=True)
+            await client.connect()
+            print(f"[{account_id}] Проверка авторизации...", flush=True)
+            
+            if not await client.is_user_authorized():
+                raise Exception("Сессия невалидна (аккаунт разлогинен или забанен)")
+                
+            print(f"[{account_id}] УСПЕШНЫЙ КОННЕКТ!", flush=True)
+            db.add(LogEntry(level=LogLevel.INFO, source="runner", account_id=account_id, message="Успешный коннект к Telegram"))
+            await db.commit()
+            
+            bot_username = "redcubebetbot"
             print(f"[{account_id}] Поиск бота {bot_username}...", flush=True)
             bot = await client.get_entity(bot_username)
             
             print(f"[{account_id}] Отправка /start...", flush=True)
-            msg = await client.send_message(bot, "/start")
+            await client.send_message(bot, "/start")
             await asyncio.sleep(4)
             
-            # Получаем последнее сообщение от бота
             messages = await client.get_messages(bot, limit=1)
             if not messages:
                 raise Exception("Бот не ответил на /start")
@@ -27,7 +43,6 @@ async def run_scenario(account_id: int, encrypted_session: str):
             last_msg = messages[0]
             print(f"[{account_id}] ОТВЕТ БОТА: {last_msg.text[:50]}", flush=True)
             
-            # Ищем кнопку "Проверить"
             clicked = False
             if last_msg.buttons:
                 for row in last_msg.buttons:
@@ -42,3 +57,34 @@ async def run_scenario(account_id: int, encrypted_session: str):
                         break
             
             if not clicked:
+                print(f"[{account_id}] Кнопка 'Проверить' не найдена", flush=True)
+            
+            await asyncio.sleep(4)
+            
+            print(f"[{account_id}] Отправка повторного /start...", flush=True)
+            await client.send_message(bot, "/start")
+            await asyncio.sleep(3)
+            
+            messages2 = await client.get_messages(bot, limit=1)
+            if messages2:
+                text2 = messages2[0].text or "[Меню с кнопками]"
+                print(f"[{account_id}] НОВОЕ МЕНЮ: {text2[:50]}", flush=True)
+                
+                db.add(LogEntry(level=LogLevel.INFO, source="runner", account_id=account_id, message=f"Прошли проверку. Меню: {text2[:60]}"))
+                await db.commit()
+                
+        except Exception as e:
+            err_text = f"Ошибка: {str(e)}"
+            print(f"!!! [{account_id}] {err_text}", flush=True)
+            traceback.print_exc()
+            
+            db.add(LogEntry(level=LogLevel.ERROR, source="runner", account_id=account_id, message=err_text))
+            acc = await db.get(Account, account_id)
+            if acc:
+                acc.status = AccountStatus.ERROR
+                acc.last_error = str(e)
+            await db.commit()
+            
+        finally:
+            print(f"=== [{account_id}] ОТКЛЮЧЕНИЕ ===", flush=True)
+            await client.disconnect()
