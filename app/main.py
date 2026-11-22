@@ -43,7 +43,8 @@ async def accounts_page(request: Request):
     if not request.cookies.get("rc_token"):
         return RedirectResponse("/login", status_code=302)
     return templates.TemplateResponse("accounts.html", {"request": request})
-    @app.get("/checks")
+   
+     @app.get("/checks")
 async def checks_page(request: Request):
     if not request.cookies.get("rc_token"):
         return RedirectResponse("/login", status_code=302)
