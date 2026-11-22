@@ -11,21 +11,30 @@ async def run_scenario(account_id: int, encrypted_session: str):
     session_factory = get_session_factory()
     
     async with session_factory() as db:
-        client = get_tg_client(encrypted_session)
-        
+        try:
+            client = get_tg_client(encrypted_session)
+        except Exception as e:
+            print(f"!!! [{account_id}] ОШИБКА СЕССИИ: {e}", flush=True)
+            acc = await db.get(Account, account_id)
+            if acc:
+                acc.status = AccountStatus.ERROR
+                acc.last_error = f"Битая сессия: {str(e)}"
+                await db.commit()
+            return
+            
         try:
             acc = await db.get(Account, account_id)
             if acc:
                 acc.status = AccountStatus.ACTIVE
                 await db.commit()
 
+            print(f"[{account_id}] Подключение к Telegram...", flush=True)
             await client.connect()
             if not await client.is_user_authorized():
-                raise Exception("Сессия невалидна (аккаунт разлогинен или забанен)")
+                raise Exception("Сессия невалидна (разлогинен или забанен)")
 
             bot = await client.get_entity("redcubebetbot")
 
-            # Функция для нажатия кнопок (ищет и на английском, и на русском)
             async def click_btn(text_variants, delay=3):
                 await asyncio.sleep(delay)
                 msgs = await client.get_messages(bot, limit=15)
@@ -35,7 +44,7 @@ async def run_scenario(account_id: int, encrypted_session: str):
                         for btn in row:
                             btn_text = btn.text.lower()
                             if any(variant in btn_text for variant in text_variants):
-                                print(f"[{account_id}] НАЖИМАЮ КНОПКУ: {btn.text}", flush=True)
+                                print(f"[{account_id}] НАЖИМАЮ: {btn.text}", flush=True)
                                 await msg.click(text=btn.text)
                                 return True
                 return False
@@ -60,19 +69,40 @@ async def run_scenario(account_id: int, encrypted_session: str):
                                 
             await click_btn(["проверить", "check"], delay=2)
             
-            print(f"[{account_id}] Отправка повторного /start...", flush=True)
+            print(f"[{account_id}] Повторный /start...", flush=True)
             await client.send_message(bot, "/start")
             await asyncio.sleep(4)
 
             # 2. БОНУС СПИН
             print(f"[{account_id}] Ищу Бонус спин...", flush=True)
             if await click_btn(["bonus spin", "бонус спин"], delay=2):
-                await click_btn(["spin", "крутить"], delay=5) # Первый спин
-                await click_btn(["claim", "забрать", "take"], delay=4) # Забрать
-                await click_btn(["spin", "крутить"], delay=5) # Второй спин
+                await click_btn(["spin", "крутить"], delay=6) 
+                await click_btn(["claim", "забрать", "take"], delay=4)
+                await click_btn(["spin", "крутить"], delay=6) 
                 print(f"[{account_id}] Оба спина прокручены!", flush=True)
             else:
-                print(f"[{account_id}] Кнопка спина не найдена (возможно уже активирован)", flush=True)
+                print(f"[{account_id}] Кнопка спина не найдена", flush=True)
+
+            # --- НОВЫЙ БЛОК: ЧИТАЕМ БАЛАНС ---
+            print(f"[{account_id}] Проверяю баланс...", flush=True)
+            await client.send_message(bot, "/start")
+            await asyncio.sleep(2)
+            msgs_bal = await client.get_messages(bot, limit=3)
+            for m in msgs_bal:
+                if m.text:
+                    # Ищем "Баланс: 0.77 $" или "Balance: 0.77 $"
+                    match_bal = re.search(r'[Бб]аланс:\s*([\d\.]+)|[Bb]alance:\s*([\d\.]+)', m.text)
+                    if match_bal:
+                        bal_val = match_bal.group(1) or match_bal.group(2)
+                        current_balance = float(bal_val)
+                        
+                        acc = await db.get(Account, account_id)
+                        if acc: 
+                            acc.balance = current_balance
+                            await db.commit()
+                        print(f"[{account_id}] ТЕКУЩИЙ БАЛАНС: {current_balance}$", flush=True)
+                        break
+            # ----------------------------------
 
             # 3. СОЗДАНИЕ ЧЕКА
             print(f"[{account_id}] Переход в Чеки...", flush=True)
@@ -85,21 +115,18 @@ async def run_scenario(account_id: int, encrypted_session: str):
                 await click_btn(["activation", "активаци", "1", "skip"], delay=3) 
                 await click_btn(["copy", "копировать"], delay=3) 
                 
-                # 4. ПАРСИМ ССЫЛКУ
-                print(f"[{account_id}] Вытаскиваю ссылку на чек...", flush=True)
+                print(f"[{account_id}] Вытаскиваю ссылку...", flush=True)
                 await asyncio.sleep(2)
                 final_msgs = await client.get_messages(bot, limit=5)
                 check_link = None
                 
                 for msg in final_msgs:
-                    # Ищем в тексте
                     text = msg.text or ""
                     match = re.search(r'(https://t\.me/redcubebetbot\?start=[a-zA-Z0-9_]+)', text)
                     if match:
                         check_link = match.group(1)
                         break
                     
-                    # Ищем в скрытых ссылках кнопок
                     if msg.buttons:
                         for row in msg.buttons:
                             for btn in row:
@@ -122,7 +149,7 @@ async def run_scenario(account_id: int, encrypted_session: str):
                     if acc: acc.status = AccountStatus.CHECKED
                     await db.commit()
                 else:
-                    print(f"[{account_id}] ОШИБКА: Ссылка не найдена в последних 5 сообщениях.", flush=True)
+                    print(f"[{account_id}] ОШИБКА: Ссылка не найдена.", flush=True)
 
         except Exception as e:
             err_text = f"Ошибка: {str(e)}"
