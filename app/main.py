@@ -1,9 +1,8 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse, JSONResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from app.config import get_settings
 from app.database import init_db
 from app.routers import auth, dashboard, accounts, checks
 
@@ -30,21 +29,19 @@ async def healthz():
 async def login_page(request: Request):
     return templates.TemplateResponse("login.html", {"request": request})
 
-# Возвращаем строгую проверку!
 @app.get("/")
 async def root(request: Request):
     if not request.cookies.get("rc_token"):
         return RedirectResponse("/login", status_code=302)
     return templates.TemplateResponse("dashboard.html", {"request": request})
 
-# Новая страница аккаунтов
 @app.get("/accounts")
 async def accounts_page(request: Request):
     if not request.cookies.get("rc_token"):
         return RedirectResponse("/login", status_code=302)
     return templates.TemplateResponse("accounts.html", {"request": request})
-    
-    @app.get("/checks")
+
+@app.get("/checks")
 async def checks_page(request: Request):
     if not request.cookies.get("rc_token"):
         return RedirectResponse("/login", status_code=302)
