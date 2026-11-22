@@ -39,7 +39,10 @@ async function loadAccounts() {
             list.innerHTML += `
             <div class="row" style="justify-content: space-between;">
                 <div><span class="badge run">${a.status}</span> ${a.phone}</div>
-                <button onclick="runAcc(${a.id})" style="background:#7c3aed; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Запустить</button>
+                <div style="display: flex; gap: 5px;">
+                    <button onclick="runAcc(${a.id})" style="background:#7c3aed; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Запустить</button>
+                    <button onclick="delAcc(${a.id})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Удалить</button>
+                </div>
             </div>`;
         });
     } catch (e) {
