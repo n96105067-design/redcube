@@ -10,15 +10,15 @@
 <div class="app">
   <aside class="sidebar">
     <div class="brand"><span class="dot"></span> REDCUBE</div>
-<nav>
-      <a href="/" class="active">Dashboard</a>
-      <a href="/accounts">Accounts</a>
-      <a href="#">Import ZIP</a>
-      <a href="/checks">Checks</a>
-      <a href="#">Referral</a>
-      <a href="#">Logs</a>
-      <a href="#">Statistics</a>
-      <a href="#">Settings</a>
+    <nav>
+      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">Dashboard</a>
+      <a href="/accounts" class="{% if request.url.path == '/accounts' %}active{% endif %}">Accounts</a>
+      <a href="#" class="{% if request.url.path == '/import' %}active{% endif %}">Import ZIP</a>
+      <a href="/checks" class="{% if request.url.path == '/checks' %}active{% endif %}">Checks</a>
+      <a href="#" class="{% if request.url.path == '/referral' %}active{% endif %}">Referral</a>
+      <a href="#" class="{% if request.url.path == '/logs' %}active{% endif %}">Logs</a>
+      <a href="#" class="{% if request.url.path == '/stats' %}active{% endif %}">Statistics</a>
+      <a href="#" class="{% if request.url.path == '/settings' %}active{% endif %}">Settings</a>
     </nav>
     <div class="side-foot">
       <span class="conn">● online</span>
