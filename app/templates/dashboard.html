@@ -4,34 +4,43 @@
 <div class="grid-4">
   <div class="card accent">
     <div class="k">Всего аккаунтов</div>
-    <div class="v">25</div>
+    <div class="v" id="val-total">-</div>
   </div>
   <div class="card">
     <div class="k">Обработано</div>
-    <div class="v">18</div>
+    <div class="v" id="val-processed">-</div>
   </div>
   <div class="card">
     <div class="k">Успех / Ошибка</div>
-    <div class="v">14 / 4</div>
+    <div class="v" id="val-status">- / -</div>
   </div>
   <div class="card">
     <div class="k">Чеков создано</div>
-    <div class="v">12</div>
+    <div class="v" id="val-checks">-</div>
   </div>
 </div>
+
 <div class="grid-2" style="margin-top: 14px;">
   <div class="card">
-    <div class="k">Последние события</div>
-    <div class="list">
-      <div class="row"><span class="badge ok">OK</span> acc1 прошел сценарий <span class="t">2 мин назад</span></div>
-      <div class="row"><span class="badge run">SPIN</span> acc2 крутит 2-й спин <span class="t">5 мин назад</span></div>
-      <div class="row"><span class="badge err">ERR</span> acc3 таймаут <span class="t">10 мин назад</span></div>
+    <div class="k">Статус системы</div>
+    <div style="margin-top: 20px; color:#22c55e; font-size: 16px; font-weight: bold;">
+      ● Воркер активен<br>
+      <span style="color:#8a8a99; font-size:13px; font-weight: normal;">База данных подключена</span>
     </div>
   </div>
-  <div class="card">
-    <div class="k">Очки / Спины</div>
-    <div class="v" style="margin-top:20px;">1 240 pts</div>
-    <div style="color:#8a8a99; font-size:13px; margin-top:10px;">Спин 1: ✅ | Спин 2: ✅</div>
-  </div>
 </div>
+
+<script>
+async function loadStats() {
+    const res = await fetch('/api/dashboard');
+    if(!res.ok) return;
+    const data = await res.json();
+    
+    document.getElementById('val-total').innerText = data.total_accounts;
+    document.getElementById('val-processed').innerText = data.processed;
+    document.getElementById('val-status').innerText = `${data.ok} / ${data.error}`;
+    document.getElementById('val-checks').innerText = data.checks;
+}
+loadStats();
+</script>
 {% endblock %}
