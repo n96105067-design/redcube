@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Import TXT{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="k">Импорт сессий из TXT</div>
+    <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
+        Загрузи TXT-файл, где каждая строчка это: <br>
+        <code>+79991112233:1BVtsOK...</code>
+    </p>
+    <form id="importForm" style="display: flex; flex-direction: column; gap: 10px;">
+        <input type="file" id="fileInput" accept=".txt" required style="color: #fff;">
+        <button type="submit" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Загрузить</button>
+    </form>
+    <p id="msg" style="margin-top:10px; font-size:13px;"></p>
+</div>
+
+<script>
+document.getElementById('importForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('msg');
+    const file = document.getElementById('fileInput').files[0];
+    if(!file) return;
+    
+    const formData = new FormData();
+    formData.append("file", file);
+    
+    msg.style.color = '#8a8a99';
+    msg.innerText = 'Загрузка...';
+    
+    try {
+        const res = await fetch('/api/accounts/import', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (res.ok) {
+            msg.style.color = '#22c55e';
+            msg.innerText = `Успех! Добавлено: ${data.added}. Ошибок: ${data.errors}`;
+        } else {
+            msg.style.color = '#ef4444';
+            msg.innerText = 'Ошибка загрузки';
+        }
+    } catch(e) {
+        msg.style.color = '#ef4444';
+        msg.innerText = 'Ошибка сети';
+    }
+};
+</script>
+{% endblock %}
