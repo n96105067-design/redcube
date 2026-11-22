@@ -25,17 +25,18 @@ async def run_scenario(account_id: int, encrypted_session: str):
 
             bot = await client.get_entity("redcubebetbot")
 
-            # Вспомогательная функция для нажатия кнопок
+            # Умная функция: сканирует последние 5 сообщений в поисках нужной кнопки
             async def click_btn(text_match, delay=3):
                 await asyncio.sleep(delay)
-                msgs = await client.get_messages(bot, limit=1)
-                if not msgs or not msgs[0].buttons: return False
-                for row in msgs[0].buttons:
-                    for btn in row:
-                        if text_match.lower() in btn.text.lower():
-                            print(f"[{account_id}] Нажимаю: {btn.text}", flush=True)
-                            await msgs[0].click(text=btn.text)
-                            return True
+                msgs = await client.get_messages(bot, limit=5) # Берем 5 сообщений!
+                for msg in msgs:
+                    if not msg.buttons: continue
+                    for row in msg.buttons:
+                        for btn in row:
+                            if text_match.lower() in btn.text.lower():
+                                print(f"[{account_id}] Нажимаю: {btn.text}", flush=True)
+                                await msg.click(text=btn.text)
+                                return True
                 return False
 
             # 1. СТАРТ И ПОДПИСКА
@@ -43,18 +44,19 @@ async def run_scenario(account_id: int, encrypted_session: str):
             await client.send_message(bot, "/start")
             await asyncio.sleep(3)
             
-            msgs = await client.get_messages(bot, limit=1)
-            if msgs and msgs[0].buttons:
-                for row in msgs[0].buttons:
-                    for btn in row:
-                        if btn.url and "t.me" in btn.url: # Подписка на канал
-                            ch_name = btn.url.split("t.me/")[-1]
-                            try:
-                                ch = await client.get_entity(ch_name)
-                                await client(JoinChannelRequest(ch))
-                                print(f"[{account_id}] Подписался на {ch_name}", flush=True)
-                            except: pass
-                            
+            msgs = await client.get_messages(bot, limit=5)
+            for msg in msgs:
+                if msg.buttons:
+                    for row in msg.buttons:
+                        for btn in row:
+                            if btn.url and "t.me" in btn.url:
+                                ch_name = btn.url.split("t.me/")[-1]
+                                try:
+                                    ch = await client.get_entity(ch_name)
+                                    await client(JoinChannelRequest(ch))
+                                    print(f"[{account_id}] Подписался на {ch_name}", flush=True)
+                                except: pass
+                                
             await click_btn("проверить", delay=2)
             await client.send_message(bot, "/start")
             await asyncio.sleep(3)
@@ -62,36 +64,34 @@ async def run_scenario(account_id: int, encrypted_session: str):
             # 2. БОНУС СПИН
             print(f"[{account_id}] Ищу 'Бонус спин'...", flush=True)
             if await click_btn("бонус спин", delay=2):
-                await click_btn("крутить", delay=5) # Первый спин
-                await click_btn("забрать спин", delay=3)
-                await click_btn("крутить", delay=5) # Второй спин
+                await click_btn("крутить", delay=6) # Первый спин
+                await click_btn("забрать спин", delay=4)
+                await click_btn("крутить", delay=6) # Второй спин
                 print(f"[{account_id}] Оба спина прокручены!", flush=True)
             else:
-                print(f"[{account_id}] Кнопка 'Бонус спин' не найдена (возможно уже активирован)", flush=True)
+                print(f"[{account_id}] Кнопка 'Бонус спин' не найдена", flush=True)
 
             # 3. СОЗДАНИЕ ЧЕКА
             print(f"[{account_id}] Переход в 'Чеки'...", flush=True)
             await client.send_message(bot, "/start")
-            await asyncio.sleep(2)
+            await asyncio.sleep(3)
             
             if await click_btn("чеки", delay=2):
-                await click_btn("создать чек", delay=2)
-                await click_btn("0.1 usd", delay=2) # Выбор суммы
-                await click_btn("активаций", delay=2) # Выбор 1 активации
-                await click_btn("копировать", delay=3) # Нажимаем скопировать
+                await click_btn("создать чек", delay=3)
+                await click_btn("0.1 usd", delay=3) 
+                await click_btn("активаций", delay=3) 
+                await click_btn("копировать", delay=3) 
                 
                 # 4. ПАРСИМ ССЫЛКУ
                 print(f"[{account_id}] Вытаскиваю ссылку на чек...", flush=True)
-                final_msgs = await client.get_messages(bot, limit=1)
-                if final_msgs:
-                    text = final_msgs[0].text or ""
-                    # Ищем ссылку вида https://t.me/redcubebetbot?start=...
+                final_msgs = await client.get_messages(bot, limit=3)
+                for msg in final_msgs:
+                    text = msg.text or ""
                     match = re.search(r'(https://t\.me/redcubebetbot\?start=[a-zA-Z0-9_]+)', text)
                     if match:
                         check_link = match.group(1)
                         print(f"[{account_id}] УСПЕХ! ССЫЛКА: {check_link}", flush=True)
                         
-                        # Сохраняем в базу
                         new_check = Check(
                             account_id=account_id,
                             amount_usd=0.10,
@@ -103,8 +103,7 @@ async def run_scenario(account_id: int, encrypted_session: str):
                         acc = await db.get(Account, account_id)
                         if acc: acc.status = AccountStatus.CHECKED
                         await db.commit()
-                    else:
-                        print(f"[{account_id}] Ссылка не найдена в тексте: {text[:50]}", flush=True)
+                        break
 
         except Exception as e:
             print(f"!!! [{account_id}] ОШИБКА: {e}", flush=True)
