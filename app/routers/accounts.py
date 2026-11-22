@@ -51,3 +51,19 @@ async def run_account(account_id: int, background_tasks: BackgroundTasks, db: DB
     background_tasks.add_task(run_scenario, acc.id, acc.session_enc)
     
     return {"ok": True, "message": "Сценарий запущен в фоне"}
+    
+@router.post("/run-all")
+async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User):
+    result = await db.execute(select(Account).where(Account.status.in_([AccountStatus.NEW, AccountStatus.ERROR])))
+    accounts = result.scalars().all()
+    
+    if not accounts:
+        return {"ok": False, "message": "Нет новых или упавших аккаунтов"}
+
+    for acc in accounts:
+        # Ставим в очередь только новые и упавшие
+        background_tasks.add_task(run_scenario, acc.id, acc.session_enc)
+        # Небольшая пауза между запусками, чтобы не забанили
+        await asyncio.sleep(2)
+        
+    return {"ok": True, "message": f"Запущено аккаунтов: {len(accounts)}"}
