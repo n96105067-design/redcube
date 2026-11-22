@@ -46,7 +46,17 @@ async function loadAccounts() {
 
 async function runAcc(id) {
     alert("Запускаю аккаунт в фоне. Проверь логи в Render через 5 секунд!");
-    await fetch('/api/accounts/' + id + '/run', { method: 'POST' });
+    try {
+        const res = await fetch('/api/accounts/' + id + '/run', { 
+            method: 'POST',
+            credentials: 'include'
+        });
+        if (!res.ok) {
+            alert("Ошибка сервера: " + res.status);
+        }
+    } catch (e) {
+        alert("Ошибка сети: " + e.message);
+    }
 }
 
 document.getElementById('addForm').onsubmit = async (e) => {
