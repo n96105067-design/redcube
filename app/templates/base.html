@@ -9,13 +9,14 @@
 <body>
 <div class="app">
   <aside class="sidebar">
-    <!-- Логотип теперь ведет на главную (Dashboard) -->
     <a href="/" style="text-decoration: none;">
       <div class="brand"><span class="dot"></span> REDCUBE</div>
     </a>
     
     <nav>
+      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">Dashboard</a>
       <a href="/accounts" class="{% if '/accounts' in request.url.path %}active{% endif %}">Accounts</a>
+      <a href="/import" class="{% if '/import' in request.url.path %}active{% endif %}">Import TXT</a>
       <a href="/checks" class="{% if '/checks' in request.url.path %}active{% endif %}">Checks</a>
     </nav>
     
