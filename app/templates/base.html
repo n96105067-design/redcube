@@ -9,21 +9,21 @@
 <body>
 <div class="app">
   <aside class="sidebar">
-    <div class="brand"><span class="dot"></span> REDCUBE</div>
+    <!-- Логотип теперь ведет на главную (Dashboard) -->
+    <a href="/" style="text-decoration: none;">
+      <div class="brand"><span class="dot"></span> REDCUBE</div>
+    </a>
+    
     <nav>
-      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">Dashboard</a>
-      <a href="/accounts" class="{% if request.url.path == '/accounts' %}active{% endif %}">Accounts</a>
-      <a href="#" class="{% if request.url.path == '/import' %}active{% endif %}">Import ZIP</a>
-      <a href="/checks" class="{% if request.url.path == '/checks' %}active{% endif %}">Checks</a>
-      <a href="#" class="{% if request.url.path == '/referral' %}active{% endif %}">Referral</a>
-      <a href="#" class="{% if request.url.path == '/logs' %}active{% endif %}">Logs</a>
-      <a href="#" class="{% if request.url.path == '/stats' %}active{% endif %}">Statistics</a>
-      <a href="#" class="{% if request.url.path == '/settings' %}active{% endif %}">Settings</a>
+      <a href="/accounts" class="{% if '/accounts' in request.url.path %}active{% endif %}">Accounts</a>
+      <a href="/checks" class="{% if '/checks' in request.url.path %}active{% endif %}">Checks</a>
     </nav>
+    
     <div class="side-foot">
       <span class="conn">● online</span>
     </div>
   </aside>
+  
   <main class="content">
     <header class="topbar">
       <h1>{% block title %}Dashboard{% endblock %}</h1>
