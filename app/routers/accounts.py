@@ -18,7 +18,7 @@ async def list_accounts(db: DB, _: User):
     result = await db.execute(select(Account).order_by(Account.id.desc()))
     accounts = result.scalars().all()
     return [
-        {"id": a.id, "phone": a.phone, "status": a.status.value, "created_at": str(a.created_at)} 
+        {"id": a.id, "phone": a.phone, "status": a.status.value, "balance": a.balance, "created_at": str(a.created_at)} 
         for a in accounts
     ]
 
