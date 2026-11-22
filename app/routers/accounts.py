@@ -67,3 +67,11 @@ async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User):
         await asyncio.sleep(2)
         
     return {"ok": True, "message": f"Запущено аккаунтов: {len(accounts)}"}
+@router.delete("/{account_id}")
+async def delete_account(account_id: int, db: DB, _: User):
+    from app.models import Account
+    from sqlalchemy import delete
+    
+    await db.execute(delete(Account).where(Account.id == account_id))
+    await db.commit()
+    return {"ok": True, "message": "Аккаунт удален"}
