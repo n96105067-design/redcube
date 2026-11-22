@@ -84,7 +84,7 @@ async def run_scenario(account_id: int, encrypted_session: str):
                 await click_btn(["activation", "активаци", "1"], delay=3) 
                 await click_btn(["copy", "копировать"], delay=3) 
                 
-# 4. ПАРСИМ ССЫЛКУ
+                # 4. ПАРСИМ ССЫЛКУ
                 print(f"[{account_id}] Вытаскиваю ссылку на чек...", flush=True)
                 # Ждем чуть дольше и берем больше сообщений
                 await asyncio.sleep(2)
