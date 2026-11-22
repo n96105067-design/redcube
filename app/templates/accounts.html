@@ -106,6 +106,12 @@ document.getElementById('addForm').onsubmit = async (e) => {
     }
 };
 
+async function delAcc(id) {
+    if(!confirm("Удалить этот аккаунт?")) return;
+    await fetch('/api/accounts/' + id, { method: 'DELETE' });
+    loadAccounts();
+}
+
 loadAccounts();
 </script>
 {% endblock %}
