@@ -1,7 +1,7 @@
 import asyncio
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from app.deps import DB, User
 from app.models import Account, AccountStatus
 from app.security import encrypt_session
@@ -38,7 +38,6 @@ async def add_account(payload: AccountIn, db: DB, _: User):
     await db.commit()
     return {"ok": True, "message": "Аккаунт добавлен"}
 
-# НОВЫЙ РОУТ ДЛЯ ЗАПУСКА
 @router.post("/{account_id}/run")
 async def run_account(account_id: int, background_tasks: BackgroundTasks, db: DB, _: User):
     result = await db.execute(select(Account).where(Account.id == account_id))
@@ -47,11 +46,9 @@ async def run_account(account_id: int, background_tasks: BackgroundTasks, db: DB
     if not acc:
         raise HTTPException(status_code=404, detail="Аккаунт не найден")
         
-    # Запускаем в фоне, чтобы не вешать браузер
     background_tasks.add_task(run_scenario, acc.id, acc.session_enc)
-    
     return {"ok": True, "message": "Сценарий запущен в фоне"}
-    
+
 @router.post("/run-all")
 async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User):
     result = await db.execute(select(Account).where(Account.status.in_([AccountStatus.NEW, AccountStatus.ERROR])))
@@ -61,17 +58,49 @@ async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User):
         return {"ok": False, "message": "Нет новых или упавших аккаунтов"}
 
     for acc in accounts:
-        # Ставим в очередь только новые и упавшие
         background_tasks.add_task(run_scenario, acc.id, acc.session_enc)
-        # Небольшая пауза между запусками, чтобы не забанили
         await asyncio.sleep(2)
         
     return {"ok": True, "message": f"Запущено аккаунтов: {len(accounts)}"}
+
 @router.delete("/{account_id}")
 async def delete_account(account_id: int, db: DB, _: User):
-    from app.models import Account
-    from sqlalchemy import delete
-    
     await db.execute(delete(Account).where(Account.id == account_id))
     await db.commit()
     return {"ok": True, "message": "Аккаунт удален"}
+
+@router.post("/import")
+async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
+    content = await file.read()
+    text = content.decode('utf-8')
+    lines = text.strip().split('\n')
+    
+    added = 0
+    errors = 0
+    
+    for line in lines:
+        line = line.strip()
+        if not line: continue
+        
+        try:
+            if ':' not in line:
+                errors += 1
+                continue
+                
+            phone, session_str = line.split(':', 1)
+            phone = phone.strip()
+            session_str = session_str.strip()
+            
+            existing = await db.execute(select(Account).where(Account.phone == phone))
+            if existing.scalar_one_or_none():
+                continue 
+            
+            enc_session = encrypt_session(session_str)
+            new_acc = Account(phone=phone, session_enc=enc_session, status=AccountStatus.NEW)
+            db.add(new_acc)
+            added += 1
+        except Exception:
+            errors += 1
+            
+    await db.commit()
+    return {"ok": True, "added": added, "errors": errors}
