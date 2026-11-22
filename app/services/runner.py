@@ -84,31 +84,42 @@ async def run_scenario(account_id: int, encrypted_session: str):
                 await click_btn(["activation", "активаци", "1"], delay=3) 
                 await click_btn(["copy", "копировать"], delay=3) 
                 
-                # 4. ПАРСИМ ССЫЛКУ
+# 4. ПАРСИМ ССЫЛКУ
                 print(f"[{account_id}] Вытаскиваю ссылку на чек...", flush=True)
-                final_msgs = await client.get_messages(bot, limit=3)
+                # Ждем чуть дольше и берем больше сообщений
+                await asyncio.sleep(2)
+                final_msgs = await client.get_messages(bot, limit=5)
+                check_link = None
+                
                 for msg in final_msgs:
+                    # 1. Ищем в тексте
                     text = msg.text or ""
                     match = re.search(r'(https://t\.me/redcubebetbot\?start=[a-zA-Z0-9_]+)', text)
                     if match:
                         check_link = match.group(1)
-                        print(f"[{account_id}] УСПЕХ! ССЫЛКА: {check_link}", flush=True)
-                        
-                        new_check = Check(
-                            account_id=account_id,
-                            amount_usd=0.10,
-                            activations=1,
-                            link=check_link,
-                            status=CheckStatus.CREATED
-                        )
-                        db.add(new_check)
-                        acc = await db.get(Account, account_id)
-                        if acc: acc.status = AccountStatus.CHECKED
-                        await db.commit()
                         break
+                    
+                    # 2. Ищем в кнопках (если текст спрятан там)
+                    if msg.buttons:
+                        for row in msg.buttons:
+                            for btn in row:
+                                if btn.url and "start=" in btn.url:
+                                    check_link = btn.url
+                                    break
+                        if check_link: break
 
-        except Exception as e:
-            print(f"!!! [{account_id}] ОШИБКА: {e}", flush=True)
-        finally:
-            print(f"=== [{account_id}] ЗАВЕРШЕНО ===", flush=True)
-            await client.disconnect()
+                if check_link:
+                    print(f"[{account_id}] УСПЕХ! ССЫЛКА: {check_link}", flush=True)
+                    new_check = Check(
+                        account_id=account_id,
+                        amount_usd=0.10,
+                        activations=1,
+                        link=check_link,
+                        status=CheckStatus.CREATED
+                    )
+                    db.add(new_check)
+                    acc = await db.get(Account, account_id)
+                    if acc: acc.status = AccountStatus.CHECKED
+                    await db.commit()
+                else:
+                    print(f"[{account_id}] ОШИБКА: Ссылка не найдена в последних 5 сообщениях.", flush=True)
