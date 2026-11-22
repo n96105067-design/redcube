@@ -36,9 +36,17 @@ async function loadAccounts() {
         list.innerHTML = accs.length ? '' : '<div style="color:#8a8a99; font-size:13px;">Пока пусто</div>';
         
         accs.forEach(a => {
+            // Логика отображения баланса
+            const balanceColor = a.balance > 0.1 ? '#22c55e' : '#8a8a99';
+            const balanceText = a.balance > 0 ? `${a.balance.toFixed(2)}$` : '0$';
+
             list.innerHTML += `
             <div class="row" style="justify-content: space-between;">
-                <div><span class="badge run">${a.status}</span> ${a.phone}</div>
+                <div>
+                    <span class="badge run">${a.status}</span> 
+                    ${a.phone} 
+                    <span style="color:${balanceColor}; font-weight:bold; margin-left: 10px;">${balanceText}</span>
+                </div>
                 <div style="display: flex; gap: 5px;">
                     <button onclick="runAcc(${a.id})" style="background:#7c3aed; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Запустить</button>
                     <button onclick="delAcc(${a.id})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Удалить</button>
@@ -53,13 +61,8 @@ async function loadAccounts() {
 async function runAcc(id) {
     alert("Запускаю аккаунт в фоне. Проверь логи в Render через 5 секунд!");
     try {
-        const res = await fetch('/api/accounts/' + id + '/run', { 
-            method: 'POST',
-            credentials: 'include'
-        });
-        if (!res.ok) {
-            alert("Ошибка сервера: " + res.status);
-        }
+        const res = await fetch('/api/accounts/' + id + '/run', { method: 'POST', credentials: 'include' });
+        if (!res.ok) alert("Ошибка сервера: " + res.status);
     } catch (e) {
         alert("Ошибка сети: " + e.message);
     }
@@ -70,6 +73,12 @@ async function runAll() {
     alert("Запускаю очередь...");
     await fetch('/api/accounts/run-all', { method: 'POST', credentials: 'include' });
     setTimeout(loadAccounts, 3000);
+}
+
+async function delAcc(id) {
+    if(!confirm("Удалить этот аккаунт?")) return;
+    await fetch('/api/accounts/' + id, { method: 'DELETE' });
+    loadAccounts();
 }
 
 document.getElementById('addForm').onsubmit = async (e) => {
@@ -105,12 +114,6 @@ document.getElementById('addForm').onsubmit = async (e) => {
         msg.innerText = 'Ошибка соединения';
     }
 };
-
-async function delAcc(id) {
-    if(!confirm("Удалить этот аккаунт?")) return;
-    await fetch('/api/accounts/' + id, { method: 'DELETE' });
-    loadAccounts();
-}
 
 loadAccounts();
 </script>
