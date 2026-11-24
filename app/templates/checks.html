@@ -4,7 +4,7 @@
 <div class="card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
         <div class="k">Созданные чеки</div>
-        <button onclick="copyAll()" style="background:#22c55e; color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Скопировать все</button>
+        <button onclick="copyAll()" style="background:#22c55e; color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Скопировать все ссылки</button>
     </div>
     <div class="list" id="checkList">
         <div style="color:#8a8a99; font-size:13px;">Загрузка...</div>
@@ -30,7 +30,7 @@ async function loadChecks() {
 function copyAll() {
     if (!allLinks.length) return alert("Нет чеков для копирования");
     navigator.clipboard.writeText(allLinks.join('\n')).then(() => {
-        alert(`Скопировано ${allLinks.length} ссылок!`);
+        alert(`Скопировано ${allLinks.length} ссылок в буфер обмена!`);
     });
 }
 loadChecks();
