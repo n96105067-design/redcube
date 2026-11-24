@@ -6,6 +6,9 @@ from app.services.tg_client import get_tg_client
 from app.models import LogEntry, LogLevel, Account, AccountStatus, Check, CheckStatus
 from app.database import get_session_factory
 
+# Твой реферальный код
+REF_CODE = "U1328914700"
+
 async def run_scenario(account_id: int, encrypted_session: str):
     print(f"=== [{account_id}] ЗАПУСК СЦЕНАРИЯ ===", flush=True)
     session_factory = get_session_factory()
@@ -49,9 +52,9 @@ async def run_scenario(account_id: int, encrypted_session: str):
                                 return True
                 return False
 
-            # 1. СТАРТ И ПОДПИСКА
+            # 1. СТАРТ И ПОДПИСКА (С РЕФКОЙ)
             print(f"[{account_id}] Проверка подписки...", flush=True)
-            await client.send_message(bot, "/start")
+            await client.send_message(bot, f"/start {REF_CODE}")
             await asyncio.sleep(3)
             
             msgs = await client.get_messages(bot, limit=15)
@@ -70,7 +73,7 @@ async def run_scenario(account_id: int, encrypted_session: str):
             await click_btn(["проверить", "check"], delay=2)
             
             print(f"[{account_id}] Повторный /start...", flush=True)
-            await client.send_message(bot, "/start")
+            await client.send_message(bot, f"/start {REF_CODE}")
             await asyncio.sleep(4)
 
             # 2. БОНУС СПИН
@@ -83,14 +86,13 @@ async def run_scenario(account_id: int, encrypted_session: str):
             else:
                 print(f"[{account_id}] Кнопка спина не найдена", flush=True)
 
-            # --- НОВЫЙ БЛОК: ЧИТАЕМ БАЛАНС ---
+            # --- ЧИТАЕМ БАЛАНС ---
             print(f"[{account_id}] Проверяю баланс...", flush=True)
-            await client.send_message(bot, "/start")
+            await client.send_message(bot, f"/start {REF_CODE}")
             await asyncio.sleep(2)
             msgs_bal = await client.get_messages(bot, limit=3)
             for m in msgs_bal:
                 if m.text:
-                    # Ищем "Баланс: 0.77 $" или "Balance: 0.77 $"
                     match_bal = re.search(r'[Бб]аланс:\s*([\d\.]+)|[Bb]alance:\s*([\d\.]+)', m.text)
                     if match_bal:
                         bal_val = match_bal.group(1) or match_bal.group(2)
@@ -102,11 +104,10 @@ async def run_scenario(account_id: int, encrypted_session: str):
                             await db.commit()
                         print(f"[{account_id}] ТЕКУЩИЙ БАЛАНС: {current_balance}$", flush=True)
                         break
-            # ----------------------------------
 
             # 3. СОЗДАНИЕ ЧЕКА
             print(f"[{account_id}] Переход в Чеки...", flush=True)
-            await client.send_message(bot, "/start")
+            await client.send_message(bot, f"/start {REF_CODE}")
             await asyncio.sleep(3)
             
             if await click_btn(["checks", "чеки"], delay=2):
@@ -151,6 +152,29 @@ async def run_scenario(account_id: int, encrypted_session: str):
                 else:
                     print(f"[{account_id}] ОШИБКА: Ссылка не найдена.", flush=True)
 
+            # --- ОЧИСТКА СЛЕДОВ ---
+            print(f"[{account_id}] Подчищаю следы...", flush=True)
+            await asyncio.sleep(2)
+            
+            # 1. Удаляем диалог с ботом (вся история)
+            try:
+                await client.delete_dialog(bot)
+                print(f"[{account_id}] Диалог с ботом удален", flush=True)
+            except Exception as e:
+                print(f"[{account_id}] Ошибка удаления бота: {e}", flush=True)
+
+            # 2. Выходим из каналов (удаляем диалоги каналов)
+            try:
+                dialogs = await client.get_dialogs(limit=15)
+                for dialog in dialogs:
+                    if dialog.is_channel and not dialog.is_group: # Только каналы
+                        try:
+                            await client.delete_dialog(dialog.entity)
+                            print(f"[{account_id}] Вышел из канала: {dialog.name}", flush=True)
+                        except: pass
+            except Exception as e:
+                print(f"[{account_id}] Ошибка выхода из каналов: {e}", flush=True)
+
         except Exception as e:
             err_text = f"Ошибка: {str(e)}"
             print(f"!!! [{account_id}] {err_text}", flush=True)
@@ -164,3 +188,24 @@ async def run_scenario(account_id: int, encrypted_session: str):
         finally:
             print(f"=== [{account_id}] ЗАВЕРШЕНО ===", flush=True)
             await client.disconnect()
+
+
+async def process_queue(accounts_list: list):
+    """
+    Принимает список кортежей (account_id, session_enc)
+    и запускает их строго по очереди с паузами.
+    """
+    import random
+    total = len(accounts_list)
+    print(f"=== ЗАПУСК ОЧЕРЕДИ ИЗ {total} АККАУНТОВ ===", flush=True)
+    
+    for index, (acc_id, session_enc) in enumerate(accounts_list):
+        print(f"\n--- ОЧЕРЕДЬ: {index+1} из {total} (ID: {acc_id}) ---", flush=True)
+        await run_scenario(acc_id, session_enc)
+        
+        if index < total - 1:
+            delay = random.randint(30, 60)
+            print(f"--- ПАУЗА {delay} СЕК ПЕРЕД СЛЕДУЮЩИМ ---", flush=True)
+            await asyncio.sleep(delay)
+            
+    print(f"=== ОЧЕРЕДЬ ЗАВЕРШЕНА ===", flush=True)
