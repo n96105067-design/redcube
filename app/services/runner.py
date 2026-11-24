@@ -2,7 +2,7 @@ import asyncio
 import re
 import random
 import traceback
-from telethon.tl.functions.channels import JoinChannelRequest
+from telethon.tl.functions.channels import JoinChannelRequest, LeaveChannelRequest
 from telethon.tl.functions.contacts import BlockRequest
 from telethon.tl.types import User
 from app.services.tg_client import get_tg_client
@@ -12,14 +12,14 @@ from app.database import get_session_factory
 REF_CODE = "U1328914700"
 
 async def run_scenario(account_id: int, encrypted_session: str):
-    print(f"=== [{account_id}] ЗАПУСК ===", flush=True)
+    print(f"=== [{account_id}] СТАРТ ===", flush=True)
     session_factory = get_session_factory()
     
     async with session_factory() as db:
         try:
             client = get_tg_client(encrypted_session)
         except Exception as e:
-            print(f"!!! [{account_id}] ОШИБКА СЕССИИ: {e}", flush=True)
+            print(f"!!! [{account_id}] БИТАЯ СЕССИЯ: {e}", flush=True)
             return
             
         try:
@@ -28,32 +28,31 @@ async def run_scenario(account_id: int, encrypted_session: str):
                 acc.status = AccountStatus.ACTIVE
                 await db.commit()
 
-            print(f"[{account_id}] Подключение...", flush=True)
             await client.connect()
             if not await client.is_user_authorized():
                 raise Exception("Сессия мертва")
 
             bot = await client.get_entity("redcubebetbot")
 
-            # Турбо-кликер: ждем 1 секунду, чтобы бот успел прислать сообщение
-            async def click_btn(text_variants, delay=1.0):
-                await asyncio.sleep(delay)
-                msgs = await client.get_messages(bot, limit=5)
-                for msg in msgs:
-                    if not msg.buttons: continue
-                    for row in msg.buttons:
-                        for btn in row:
-                            btn_text = btn.text.lower()
-                            if any(variant in btn_text for variant in text_variants):
-                                print(f"[{account_id}] -> {btn.text}", flush=True)
-                                await msg.click(text=btn.text)
-                                return True
+            # ТУРБО-КЛИКЕР: Вместо фиксированной паузы, проверяем каждые 0.2 сек (до 3 сек)
+            async def click_btn(text_variants):
+                for _ in range(15): 
+                    msgs = await client.get_messages(bot, limit=5)
+                    for msg in msgs:
+                        if not msg.buttons: continue
+                        for row in msg.buttons:
+                            for btn in row:
+                                btn_text = btn.text.lower()
+                                if any(variant in btn_text for variant in text_variants):
+                                    print(f"[{account_id}] -> {btn.text}", flush=True)
+                                    await msg.click(text=btn.text)
+                                    return True
+                    await asyncio.sleep(0.2)
                 return False
 
-            # 1. СТАРТ
-            print(f"[{account_id}] /start + подписка...", flush=True)
+            # 1. СТАРТ И ПОДПИСКА
             await client.send_message(bot, f"/start {REF_CODE}")
-            await asyncio.sleep(1.5) 
+            await asyncio.sleep(1) # Минимальная пауза на ответ
             
             msgs = await client.get_messages(bot, limit=5)
             for msg in msgs:
@@ -70,26 +69,25 @@ async def run_scenario(account_id: int, encrypted_session: str):
             await click_btn(["проверить", "check"])
             
             await client.send_message(bot, f"/start {REF_CODE}")
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(1)
 
-            # 2. БОНУС СПИН
-            print(f"[{account_id}] Спины...", flush=True)
+            # 2. СПИНЫ
             if await click_btn(["bonus spin", "бонус спин"]):
-                await click_btn(["spin", "крутить"], delay=2.5) 
-                await click_btn(["claim", "забрать", "take"], delay=1.5)
-                await click_btn(["spin", "крутить"], delay=2.5) 
-                print(f"[{account_id}] Спины готовы", flush=True)
+                await click_btn(["spin", "крутить"])
+                await asyncio.sleep(2) # Ждем анимацию рулетки
+                await click_btn(["claim", "забрать", "take"])
+                await click_btn(["spin", "крутить"])
+                await asyncio.sleep(2)
 
-            # 3. БАЛАНС И ЧЕК
-            print(f"[{account_id}] Создание чека...", flush=True)
+            # 3. ЧЕК
             await client.send_message(bot, f"/start {REF_CODE}")
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(1)
             
             if await click_btn(["checks", "чеки"]):
-                await click_btn(["create check", "создать чек"], delay=1.5)
-                await click_btn(["0.1", "min"], delay=1.5) 
-                await click_btn(["activation", "активаци", "1", "skip"], delay=1.5) 
-                await click_btn(["copy", "копировать"], delay=1.5) 
+                await click_btn(["create check", "создать чек"])
+                await click_btn(["0.1", "min"]) 
+                await click_btn(["activation", "активаци", "1", "skip"]) 
+                await click_btn(["copy", "копировать"]) 
                 
                 final_msgs = await client.get_messages(bot, limit=5)
                 check_link = None
@@ -110,32 +108,30 @@ async def run_scenario(account_id: int, encrypted_session: str):
 
                 if check_link:
                     print(f"[{account_id}] ЧЕК: {check_link}", flush=True)
-                    new_check = Check(
-                        account_id=account_id, amount_usd=0.10, activations=1, link=check_link, status=CheckStatus.CREATED
-                    )
+                    new_check = Check(account_id=account_id, amount_usd=0.10, activations=1, link=check_link, status=CheckStatus.CREATED)
                     db.add(new_check)
                     acc = await db.get(Account, account_id)
                     if acc: acc.status = AccountStatus.CHECKED
                     await db.commit()
 
-            # 4. ОЧИСТКА
-            print(f"[{account_id}] Очистка...", flush=True)
+            # 4. ОЧИСТКА (Ускоренная)
             try:
                 await client(BlockRequest(id=bot))
                 await client.delete_dialog(bot)
             except: pass
 
-            async for dialog in client.iter_dialogs():
+            # Используем LeaveChannelRequest (работает быстрее, чем удаление диалога)
+            async for dialog in client.iter_dialogs(limit=20):
                 if dialog.entity.id in [777000, 42777] or (isinstance(dialog.entity, User) and dialog.entity.is_self):
                     continue
                 try:
-                    if isinstance(dialog.entity, User) and dialog.entity.bot:
-                        await client(BlockRequest(id=dialog.entity))
-                    await client.delete_dialog(dialog.entity)
-                    await asyncio.sleep(0.1) # Почти без паузы
+                    if dialog.is_channel:
+                        await client(LeaveChannelRequest(dialog.entity))
+                    else:
+                        await client.delete_dialog(dialog.entity)
                 except: pass
 
-            print(f"[{account_id}] ГОТОВО И ОЧИЩЕНО.", flush=True)
+            print(f"[{account_id}] ГОТОВО", flush=True)
 
         except Exception as e:
             print(f"!!! [{account_id}] ОШИБКА: {e}", flush=True)
@@ -147,15 +143,25 @@ async def run_scenario(account_id: int, encrypted_session: str):
         finally:
             await client.disconnect()
 
+
+# ТЕПЕРЬ ЗАПУСКАЕМ В 3 ПОТОКА ОДНОВРЕМЕННО
 async def process_queue(accounts_list: list):
     total = len(accounts_list)
-    print(f"=== ОЧЕРЕДЬ: {total} АККОВ ===", flush=True)
+    print(f"=== ПАРАЛЛЕЛЬНЫЙ ЗАПУСК: {total} АККОВ (по 3 шт) ===", flush=True)
     
-    for index, (acc_id, session_enc) in enumerate(accounts_list):
-        print(f"--- АКК {index+1}/{total} (ID: {acc_id}) ---", flush=True)
-        await run_scenario(acc_id, session_enc)
-        
-        if index < total - 1:
-            delay = random.randint(15, 25) # Пауза между аккаунтами всего 15-25 сек
-            print(f"--- ПАУЗА {delay} СЕК ---", flush=True)
-            await asyncio.sleep(delay)
+    # Ограничитель: не больше 3 аккаунтов одновременно
+    semaphore = asyncio.Semaphore(3)
+
+    async def sem_task(acc_id, session_enc):
+        async with semaphore:
+            await run_scenario(acc_id, session_enc)
+            # Микро-пауза перед тем, как взять следующий аккаунт в этот поток
+            await asyncio.sleep(2) 
+
+    # Создаем задачи для всех аккаунтов
+    tasks = [sem_task(acc_id, sess) for acc_id, sess in accounts_list]
+    
+    # Запускаем всё разом
+    await asyncio.gather(*tasks)
+            
+    print(f"=== ВСЕ АККАУНТЫ ОБРАБОТАНЫ ===", flush=True)
