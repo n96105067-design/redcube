@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Import TXT{% endblock %}
+{% block title %}Import{% endblock %}
 {% block content %}
 <div class="card">
-    <div class="k">Импорт сессий из TXT</div>
+    <div class="k">Импорт аккаунтов</div>
     <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
-        Загрузи TXT-файл, где каждая строчка это: <br>
-        <code>+79991112233:1BVtsOK...</code>
+        Загрузи <b>TXT</b> файл (формат: <code>+79991112233:1BVtsOK...</code>) <br>
+        или <b>ZIP</b> архив с файлами <code>.session</code>.
     </p>
     <form id="importForm" style="display: flex; flex-direction: column; gap: 10px;">
-        <input type="file" id="fileInput" accept=".txt" required style="color: #fff;">
+        <input type="file" id="fileInput" accept=".txt,.zip" required style="color: #fff;">
         <button type="submit" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Загрузить</button>
     </form>
     <p id="msg" style="margin-top:10px; font-size:13px;"></p>
@@ -25,7 +25,7 @@ document.getElementById('importForm').onsubmit = async (e) => {
     formData.append("file", file);
     
     msg.style.color = '#8a8a99';
-    msg.innerText = 'Загрузка...';
+    msg.innerText = 'Загрузка и конвертация... Подожди, это может занять пару минут.';
     
     try {
         const res = await fetch('/api/accounts/import', { method: 'POST', body: formData });
@@ -35,7 +35,7 @@ document.getElementById('importForm').onsubmit = async (e) => {
             msg.innerText = `Успех! Добавлено: ${data.added}. Ошибок: ${data.errors}`;
         } else {
             msg.style.color = '#ef4444';
-            msg.innerText = 'Ошибка загрузки';
+            msg.innerText = data.detail || 'Ошибка загрузки';
         }
     } catch(e) {
         msg.style.color = '#ef4444';
