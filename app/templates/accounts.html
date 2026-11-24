@@ -4,8 +4,8 @@
 <div class="card" style="margin-bottom: 20px;">
     <div class="k">Добавить аккаунт</div>
     <form id="addForm" style="margin-top: 15px; display: flex; flex-direction: column; gap: 10px;">
-        <input type="text" id="phone" placeholder="Номер (например, +79991234567)" required style="padding:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px;">
-        <textarea id="session" placeholder="StringSession (начинается на 1BVtsOK...)" required style="padding:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px; min-height: 80px;"></textarea>
+        <input type="text" id="phone" placeholder="Номер" required style="padding:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px;">
+        <textarea id="session" placeholder="StringSession" required style="padding:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px; min-height: 80px;"></textarea>
         <button type="submit" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Сохранить</button>
     </form>
     <p id="msg" style="margin-top:10px; font-size:13px;"></p>
@@ -17,9 +17,8 @@
         <div style="display: flex; gap: 10px;">
             <select id="botSelectPrem" style="background:#1a1a22; color:#fff; border:1px solid #333; border-radius:6px; padding:5px;">
                 <option value="redcube">RedCube</option>
-                <option value="bot2">Второй Бот</option>
             </select>
-            <button onclick="runAll('prem')" style="background:linear-gradient(90deg,#e11d48,#7c3aed); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Запустить Premium</button>
+            <button onclick="runAll(true)" style="background:linear-gradient(90deg,#e11d48,#7c3aed); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Запустить Premium</button>
         </div>
     </div>
     <div class="list" id="premList"></div>
@@ -31,9 +30,8 @@
         <div style="display: flex; gap: 10px;">
             <select id="botSelect" style="background:#1a1a22; color:#fff; border:1px solid #333; border-radius:6px; padding:5px;">
                 <option value="redcube">RedCube</option>
-                <option value="bot2">Второй Бот</option>
             </select>
-            <button onclick="runAll('basic')" style="background:linear-gradient(90deg,#e11d48,#7c3aed); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Запустить Все</button>
+            <button onclick="runAll(false)" style="background:linear-gradient(90deg,#e11d48,#7c3aed); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Запустить Все</button>
         </div>
     </div>
     <div class="list" id="basicList"></div>
@@ -47,18 +45,15 @@ async function loadAccounts() {
     
     const premList = document.getElementById('premList');
     const basicList = document.getElementById('basicList');
-    premList.innerHTML = '';
-    basicList.innerHTML = '';
+    premList.innerHTML = ''; basicList.innerHTML = '';
 
     accs.forEach(a => {
         const balanceColor = a.balance > 0.1 ? '#22c55e' : '#8a8a99';
         const balanceText = a.balance > 0 ? `${a.balance.toFixed(2)}$` : '0$';
         const statusBadge = a.status === 'checked' ? 'badge ok' : 'badge run';
-        
-        // Кнопка запуска скрывается, если аккаунт уже отработан
         const runBtn = a.status !== 'checked' 
-            ? `<button onclick="runAcc(${a.id})" style="background:#7c3aed; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Запустить</button>` 
-            : `<span style="color:#22c55e; font-size:12px; padding:5px;">Отработан</span>`;
+            ? `<button onclick="runAcc(${a.id}, ${a.is_premium})" style="background:#7c3aed; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">Запустить</button>` 
+            : `<span style="color:#22c55e; font-size:12px; padding:5px;">Готов</span>`;
 
         const html = `
         <div class="row" style="justify-content: space-between;">
@@ -79,10 +74,8 @@ async function loadAccounts() {
     });
 }
 
-async function runAcc(id) {
-    const isPrem = document.getElementById('premList').innerHTML.includes(`runAcc(${id})`);
+async function runAcc(id, isPrem) {
     const bot = isPrem ? document.getElementById('botSelectPrem').value : document.getElementById('botSelect').value;
-    
     alert(`Запускаю для ${bot}...`);
     await fetch('/api/accounts/' + id + '/run', { 
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -90,14 +83,14 @@ async function runAcc(id) {
     });
 }
 
-async function runAll(type) {
-    const bot = type === 'prem' ? document.getElementById('botSelectPrem').value : document.getElementById('botSelect').value;
-    if(!confirm(`Запустить все новые аккаунты на бота ${bot}?`)) return;
+async function runAll(isPrem) {
+    const bot = isPrem ? document.getElementById('botSelectPrem').value : document.getElementById('botSelect').value;
+    if(!confirm(`Запустить новые аккаунты на бота ${bot}?`)) return;
     
     alert("Запускаю очередь...");
     await fetch('/api/accounts/run-all', { 
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({bot_name: bot}), credentials: 'include'
+        body: JSON.stringify({bot_name: bot, is_premium: isPrem}), credentials: 'include'
     });
     setTimeout(loadAccounts, 3000);
 }
@@ -118,16 +111,11 @@ document.getElementById('addForm').onsubmit = async (e) => {
     const msg = document.getElementById('msg');
     msg.innerText = 'Сохранение...';
     const res = await fetch('/api/accounts', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({ phone: document.getElementById('phone').value, session_string: document.getElementById('session').value })
     });
-    if (res.ok) {
-        msg.style.color = '#22c55e'; msg.innerText = 'Аккаунт добавлен!';
-        document.getElementById('addForm').reset(); loadAccounts();
-    } else {
-        msg.style.color = '#ef4444'; msg.innerText = 'Ошибка сервера!';
-    }
+    if (res.ok) { msg.style.color = '#22c55e'; msg.innerText = 'Аккаунт добавлен!'; document.getElementById('addForm').reset(); loadAccounts(); }
+    else { msg.style.color = '#ef4444'; msg.innerText = 'Ошибка сервера!'; }
 };
 loadAccounts();
 </script>
