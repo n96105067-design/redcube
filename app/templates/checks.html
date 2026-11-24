@@ -2,22 +2,35 @@
 {% block title %}Checks{% endblock %}
 {% block content %}
 <div class="card">
-    <div class="k">Созданные чеки</div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <div class="k">Созданные чеки</div>
+        <button onclick="copyAll()" style="background:#22c55e; color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Скопировать все</button>
+    </div>
     <div class="list" id="checkList">
         <div style="color:#8a8a99; font-size:13px;">Загрузка...</div>
     </div>
 </div>
 <script>
+let allLinks = [];
 async function loadChecks() {
     const res = await fetch('/api/checks');
     const checks = await res.json();
     const list = document.getElementById('checkList');
     list.innerHTML = checks.length ? '' : '<div style="color:#8a8a99; font-size:13px;">Пока пусто</div>';
+    
+    allLinks = checks.map(c => c.link).filter(l => l);
+    
     checks.forEach(c => {
         list.innerHTML += `<div class="row" style="justify-content: space-between;">
             <div>Acc: ${c.account_id} | ${c.amount}$ | ${c.status}</div>
             <div style="font-size:12px; color:#22c55e; word-break: break-all;">${c.link || 'Нет ссылки'}</div>
         </div>`;
+    });
+}
+function copyAll() {
+    if (!allLinks.length) return alert("Нет чеков для копирования");
+    navigator.clipboard.writeText(allLinks.join('\n')).then(() => {
+        alert(`Скопировано ${allLinks.length} ссылок!`);
     });
 }
 loadChecks();
