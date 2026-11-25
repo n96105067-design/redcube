@@ -44,14 +44,20 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
         finally:
             await client.disconnect()
 
+import random # Добавь в самый верх файла, если нет
+
 async def process_queue(accounts_list: list, bot_name: str):
-    print(f"=== ЗАПУСК {bot_name} ({len(accounts_list)} шт) ===", flush=True)
-    semaphore = asyncio.Semaphore(3) # По 3 аккаунта одновременно
-
-    async def sem_task(acc_id, session_enc):
-        async with semaphore:
-            await run_single_account(acc_id, session_enc, bot_name)
-            await asyncio.sleep(2) 
-
-    tasks = [sem_task(acc_id, sess) for acc_id, sess in accounts_list]
-    await asyncio.gather(*tasks)
+    total = len(accounts_list)
+    print(f"=== ЗАПУСК {bot_name} ({total} шт) В 1 ПОТОК ===", flush=True)
+    
+    for index, (acc_id, session_enc) in enumerate(accounts_list):
+        print(f"--- АККАУНТ {index+1}/{total} (ID: {acc_id}) ---", flush=True)
+        await run_single_account(acc_id, session_enc, bot_name)
+        
+        if index < total - 1:
+            # Рандомная пауза между аккаунтами от 2 до 5 минут
+            delay = random.randint(120, 300)
+            print(f"--- ПАУЗА {delay} СЕК ПЕРЕД СЛЕДУЮЩИМ ---", flush=True)
+            await asyncio.sleep(delay)
+            
+    print(f"=== ОЧЕРЕДЬ ЗАВЕРШЕНА ===", flush=True)
