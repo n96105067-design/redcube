@@ -4,10 +4,11 @@ from telethon.tl.functions.channels import JoinChannelRequest
 from app.models import Account, AccountStatus, Check, CheckStatus
 
 REF_CODE = "U1328914700"
+BOT_USERNAME = "redcubebetuize6bot" # <--- НОВЫЙ БОТ
 
 async def run_redcube(account_id: int, client, db):
-    print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ===", flush=True)
-    bot = await client.get_entity("redcubebetbot")
+    print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ({BOT_USERNAME}) ===", flush=True)
+    bot = await client.get_entity(BOT_USERNAME)
 
     async def click_btn(text_variants):
         for _ in range(10): 
@@ -68,7 +69,7 @@ async def run_redcube(account_id: int, client, db):
     acc = await db.get(Account, account_id)
     if acc: acc.balance = current_balance; await db.commit()
 
-    # ЛОГИКА ДЖЕКПОТА
+    # Логика чека
     if current_balance >= 0.1:
         print(f"[{account_id}] Баланс {current_balance}$. Идем в Чеки...", flush=True)
         
@@ -90,7 +91,8 @@ async def run_redcube(account_id: int, client, db):
             
             for msg in final_msgs:
                 text = msg.text or ""
-                match = re.search(r'(https://t\.me/redcubebetbot\?start=[a-zA-Z0-9_]+)', text)
+                # Обновили регулярку под нового бота
+                match = re.search(r'(https://t\.me/redcubebetuize6bot\?start=[a-zA-Z0-9_]+)', text)
                 if match: check_link = match.group(1); break
                 if msg.buttons:
                     for row in msg.buttons:
