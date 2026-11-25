@@ -28,18 +28,11 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
 
             # ОЧИСТКА ПОСЛЕ РАБОТЫ
             try:
-                bot = await client.get_entity("redcubebetbot")
+                # МЕНЯЕМ ИМЯ БОТА ЗДЕСЬ
+                bot = await client.get_entity("redcubebetuize6bot")
                 await client(BlockRequest(id=bot))
                 await client.delete_dialog(bot)
             except: pass
-
-            async for dialog in client.iter_dialogs(limit=20):
-                if dialog.entity.id in [777000, 42777] or (isinstance(dialog.entity, User) and dialog.entity.is_self):
-                    continue
-                try:
-                    if dialog.is_channel: await client(LeaveChannelRequest(dialog.entity))
-                    else: await client.delete_dialog(dialog.entity)
-                except: pass
 
         except Exception as e:
             print(f"!!! [{account_id}] ОШИБКА: {e}", flush=True)
