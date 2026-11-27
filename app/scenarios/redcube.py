@@ -1,3 +1,5 @@
+from telethon.tl.functions.contacts 
+import UnblockRequest
 import asyncio
 import re
 from telethon.tl.functions.channels import JoinChannelRequest
@@ -24,7 +26,22 @@ async def run_redcube(account_id: int, client, db):
                             return True
             await asyncio.sleep(1)
         return False
+        # --- РАЗБЛОКИРОВКА БОТА ПЕРЕД СТАРТОМ ---
+    try:
+        await client(UnblockRequest(id=bot))
+        print(f"[{account_id}] Бот разблокирован", flush=True)
+    except Exception:
+        pass 
+    # ----------------------------------------
 
+    # 1. СТАРТ
+    await client.send_message(bot, f"/start {REF_CODE}")
+    await asyncio.sleep(2)
+
+    # 1. СТАРТ
+    await client.send_message(bot, f"/start {REF_CODE}")
+    await asyncio.sleep(2)
+    
     # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(2) 
