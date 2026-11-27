@@ -1,8 +1,7 @@
-from telethon.tl.functions.contacts 
-import UnblockRequest
 import asyncio
 import re
 from telethon.tl.functions.channels import JoinChannelRequest
+from telethon.tl.functions.contacts import UnblockRequest
 from app.models import Account, AccountStatus, Check, CheckStatus
 
 REF_CODE = "U1328914700"
@@ -11,6 +10,14 @@ BOT_USERNAME = "redcubebetuize6bot" # Зеркало
 async def run_redcube(account_id: int, client, db):
     print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ({BOT_USERNAME}) ===", flush=True)
     bot = await client.get_entity(BOT_USERNAME)
+
+    # --- РАЗБЛОКИРОВКА БОТА ПЕРЕД СТАРТОМ ---
+    try:
+        await client(UnblockRequest(id=bot))
+        print(f"[{account_id}] Бот разблокирован", flush=True)
+    except Exception:
+        pass 
+    # ----------------------------------------
 
     async def click_btn(text_variants):
         for _ in range(10): 
@@ -26,27 +33,12 @@ async def run_redcube(account_id: int, client, db):
                             return True
             await asyncio.sleep(1)
         return False
-        # --- РАЗБЛОКИРОВКА БОТА ПЕРЕД СТАРТОМ ---
-    try:
-        await client(UnblockRequest(id=bot))
-        print(f"[{account_id}] Бот разблокирован", flush=True)
-    except Exception:
-        pass 
-    # ----------------------------------------
 
-    # 1. СТАРТ
-    await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(2)
-
-    # 1. СТАРТ
-    await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(2)
-    
     # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(2) 
     
-    # Подписка (если она есть - подпишется, если нет - пропустит)
+    # Подписка
     msgs = await client.get_messages(bot, limit=5)
     for msg in msgs:
         if msg.buttons:
@@ -60,7 +52,6 @@ async def run_redcube(account_id: int, client, db):
                         
     await click_btn(["проверить", "check"])
     
-    # Сброс меню
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(2)
 
@@ -73,16 +64,15 @@ async def run_redcube(account_id: int, client, db):
         await click_btn(["spin", "крутить"])
         await asyncio.sleep(3)
 
-    # 3. ЗАПРАШИВАЕМ БАЛАНС ЯВНО
-    print(f"[{account_id}] Проверяем баланс (пишем 'Баланс')...", flush=True)
-    await client.send_message(bot, "Баланс") # <--- ВОТ ЭТО ГЛАВНОЕ ИСПРАВЛЕНИЕ
+    # 3. ЗАПРАШИВАЕМ БАЛАНС
+    print(f"[{account_id}] Проверяем баланс...", flush=True)
+    await client.send_message(bot, "Баланс")
     await asyncio.sleep(2)
     
     current_balance = 0.0
     msgs_bal = await client.get_messages(bot, limit=3)
     for m in msgs_bal:
         if m.text:
-            # Ищем формат "Баланс: 0.1 $" или "Balance: 0.1"
             match_bal = re.search(r'[Бб]аланс:\s*([\d\.]+)|[Bb]alance:\s*([\d\.]+)', m.text)
             if match_bal:
                 bal_str = match_bal.group(1) or match_bal.group(2)
@@ -94,11 +84,10 @@ async def run_redcube(account_id: int, client, db):
         acc.balance = current_balance
         await db.commit()
 
-    # 4. СОЗДАНИЕ ЧЕКА (если баланс >= 0.1)
+    # 4. СОЗДАНИЕ ЧЕКА
     if current_balance >= 0.1:
         print(f"[{account_id}] Баланс {current_balance}$. Идем в Чеки...", flush=True)
         
-        # Возвращаемся в меню перед чеками
         await client.send_message(bot, f"/start {REF_CODE}")
         await asyncio.sleep(2)
         
