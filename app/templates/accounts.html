@@ -11,6 +11,15 @@
     <p id="msg" style="margin-top:10px; font-size:13px;"></p>
 </div>
 
+<div style="display: flex; gap: 10px; margin-bottom: 20px;">
+    <button onclick="resetAll()" style="flex: 1; padding: 12px; background: #f59e0b; color: #fff; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
+        Сбросить статусы (В NEW)
+    </button>
+    <button onclick="deleteAll()" style="flex: 1; padding: 12px; background: #ef4444; color: #fff; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
+        Удалить ВСЕ аккаунты
+    </button>
+</div>
+
 <div class="card" style="margin-bottom: 20px; border-color: #7c3aed;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
         <div class="k" style="color:#a78bfa;">Premium аккаунты</div>
@@ -103,6 +112,20 @@ async function togglePrem(id) {
 async function delAcc(id) {
     if(!confirm("Удалить этот аккаунт?")) return;
     await fetch('/api/accounts/' + id, { method: 'DELETE' });
+    loadAccounts();
+}
+
+async function resetAll() {
+    if(!confirm("Сбросить статусы ВСЕХ аккаунтов на 'new'?")) return;
+    alert("Сбрасываю...");
+    await fetch('/api/accounts/reset-all', { method: 'POST', credentials: 'include' });
+    loadAccounts();
+}
+
+async function deleteAll() {
+    if(!confirm("Ты уверен, что хочешь УДАЛИТЬ ВСЕ АККАУНТЫ? Это нельзя отменить!")) return;
+    alert("Удаляю...");
+    await fetch('/api/accounts/delete-all', { method: 'DELETE', credentials: 'include' });
     loadAccounts();
 }
 
