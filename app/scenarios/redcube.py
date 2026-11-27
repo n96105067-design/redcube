@@ -4,7 +4,7 @@ from telethon.tl.functions.channels import JoinChannelRequest
 from app.models import Account, AccountStatus, Check, CheckStatus
 
 REF_CODE = "U1328914700"
-BOT_USERNAME = "redcubebetuize6bot" # <--- НОВЫЙ БОТ
+BOT_USERNAME = "redcubebetuize6bot" # Зеркало
 
 async def run_redcube(account_id: int, client, db):
     print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ({BOT_USERNAME}) ===", flush=True)
@@ -22,13 +22,14 @@ async def run_redcube(account_id: int, client, db):
                             print(f"[{account_id}] -> {btn.text}", flush=True)
                             await msg.click(text=btn.text)
                             return True
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(1)
         return False
 
+    # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(1.5) 
+    await asyncio.sleep(2) 
     
-    # Подписка
+    # Подписка (если она есть - подпишется, если нет - пропустит)
     msgs = await client.get_messages(bot, limit=5)
     for msg in msgs:
         if msg.buttons:
@@ -41,37 +42,48 @@ async def run_redcube(account_id: int, client, db):
                         except: pass
                         
     await click_btn(["проверить", "check"])
+    
+    # Сброс меню
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(2)
 
-    # Спины
+    # 2. СПИНЫ
+    print(f"[{account_id}] Крутим спины...", flush=True)
     if await click_btn(["bonus spin", "бонус спин"]):
         await click_btn(["spin", "крутить"])
-        await asyncio.sleep(2.5) 
+        await asyncio.sleep(3) 
         await click_btn(["claim", "забрать", "take"])
         await click_btn(["spin", "крутить"])
-        await asyncio.sleep(2.5)
+        await asyncio.sleep(3)
 
-    # Баланс
-    print(f"[{account_id}] Проверка баланса...", flush=True)
-    await client.send_message(bot, f"/start {REF_CODE}")
+    # 3. ЗАПРАШИВАЕМ БАЛАНС ЯВНО
+    print(f"[{account_id}] Проверяем баланс (пишем 'Баланс')...", flush=True)
+    await client.send_message(bot, "Баланс") # <--- ВОТ ЭТО ГЛАВНОЕ ИСПРАВЛЕНИЕ
     await asyncio.sleep(2)
     
     current_balance = 0.0
     msgs_bal = await client.get_messages(bot, limit=3)
     for m in msgs_bal:
         if m.text:
+            # Ищем формат "Баланс: 0.1 $" или "Balance: 0.1"
             match_bal = re.search(r'[Бб]аланс:\s*([\d\.]+)|[Bb]alance:\s*([\d\.]+)', m.text)
             if match_bal:
-                current_balance = float(match_bal.group(1) or match_bal.group(2))
+                bal_str = match_bal.group(1) or match_bal.group(2)
+                current_balance = float(bal_str)
                 break
 
     acc = await db.get(Account, account_id)
-    if acc: acc.balance = current_balance; await db.commit()
+    if acc: 
+        acc.balance = current_balance
+        await db.commit()
 
-    # Логика чека
+    # 4. СОЗДАНИЕ ЧЕКА (если баланс >= 0.1)
     if current_balance >= 0.1:
         print(f"[{account_id}] Баланс {current_balance}$. Идем в Чеки...", flush=True)
+        
+        # Возвращаемся в меню перед чеками
+        await client.send_message(bot, f"/start {REF_CODE}")
+        await asyncio.sleep(2)
         
         if await click_btn(["checks", "чеки"]):
             await click_btn(["create check", "создать чек"])
@@ -91,7 +103,6 @@ async def run_redcube(account_id: int, client, db):
             
             for msg in final_msgs:
                 text = msg.text or ""
-                # Обновили регулярку под нового бота
                 match = re.search(r'(https://t\.me/redcubebetuize6bot\?start=[a-zA-Z0-9_]+)', text)
                 if match: check_link = match.group(1); break
                 if msg.buttons:
@@ -107,5 +118,7 @@ async def run_redcube(account_id: int, client, db):
                 if acc: acc.status = AccountStatus.CHECKED
                 await db.commit()
     else:
-        print(f"[{account_id}] Баланс {current_balance}$. Пропуск.", flush=True)
-        if acc: acc.status = AccountStatus.CHECKED; await db.commit()
+        print(f"[{account_id}] Баланс {current_balance}$. Создавать нечего, пропуск.", flush=True)
+        if acc: 
+            acc.status = AccountStatus.CHECKED
+            await db.commit()
