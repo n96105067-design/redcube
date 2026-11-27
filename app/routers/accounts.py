@@ -4,7 +4,7 @@ import zipfile
 import tempfile
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File, Body
 from pydantic import BaseModel
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, update
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from app.deps import DB, User
@@ -28,6 +28,37 @@ async def list_accounts(db: DB, _: User):
         for a in accounts
     ]
 
+# --- СПЕЦИАЛЬНЫЕ МАРШРУТЫ (Должны быть выше /{account_id}) ---
+
+@router.post("/reset-all")
+async def reset_all_accounts(db: DB, _: User):
+    await db.execute(update(Account).values(status=AccountStatus.NEW))
+    await db.commit()
+    return {"ok": True, "message": "Все статусы сброшены"}
+
+@router.delete("/delete-all")
+async def delete_all_accounts(db: DB, _: User):
+    await db.execute(delete(Account))
+    await db.commit()
+    return {"ok": True, "message": "Все аккаунты удалены"}
+
+@router.post("/run-all")
+async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User, bot_name: str = Body("redcube", embed=True), is_premium: bool = Body(False, embed=True)):
+    result = await db.execute(select(Account).where(
+        Account.status.in_([AccountStatus.NEW, AccountStatus.ERROR]),
+        Account.is_premium == is_premium
+    ))
+    accounts = result.scalars().all()
+    
+    if not accounts:
+        return {"ok": False, "message": "Нет новых аккаунтов в этой категории"}
+
+    accounts_data = [(acc.id, acc.session_enc) for acc in accounts]
+    background_tasks.add_task(process_queue, accounts_data, bot_name)
+    return {"ok": True, "message": f"Запущено {len(accounts)} шт на бота {bot_name}"}
+
+# --- МАРШРУТЫ С ID ---
+
 @router.post("/{account_id}/premium")
 async def toggle_premium(account_id: int, db: DB, _: User):
     acc = await db.get(Account, account_id)
@@ -44,27 +75,13 @@ async def run_account(account_id: int, background_tasks: BackgroundTasks, db: DB
     background_tasks.add_task(run_single_account, acc.id, acc.session_enc, bot_name)
     return {"ok": True, "message": f"Сценарий {bot_name} запущен"}
 
-@router.post("/run-all")
-async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User, bot_name: str = Body("redcube", embed=True), is_premium: bool = Body(False, embed=True)):
-    # Берем только NEW и ERROR. Checked больше не трогаем!
-    result = await db.execute(select(Account).where(
-        Account.status.in_([AccountStatus.NEW, AccountStatus.ERROR]),
-        Account.is_premium == is_premium
-    ))
-    accounts = result.scalars().all()
-    
-    if not accounts:
-        return {"ok": False, "message": "Нет новых аккаунтов в этой категории"}
-
-    accounts_data = [(acc.id, acc.session_enc) for acc in accounts]
-    background_tasks.add_task(process_queue, accounts_data, bot_name)
-    return {"ok": True, "message": f"Запущено {len(accounts)} шт на бота {bot_name}"}
-
 @router.delete("/{account_id}")
 async def delete_account(account_id: int, db: DB, _: User):
     await db.execute(delete(Account).where(Account.id == account_id))
     await db.commit()
     return {"ok": True, "message": "Аккаунт удален"}
+
+# --- ИМПОРТ ---
 
 @router.post("/import")
 async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
