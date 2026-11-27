@@ -28,11 +28,18 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
 
             # ОЧИСТКА ПОСЛЕ РАБОТЫ
             try:
-                # МЕНЯЕМ ИМЯ БОТА ЗДЕСЬ
                 bot = await client.get_entity("redcubebetuize6bot")
                 await client(BlockRequest(id=bot))
                 await client.delete_dialog(bot)
             except: pass
+
+            async for dialog in client.iter_dialogs(limit=20):
+                if dialog.entity.id in [777000, 42777] or (isinstance(dialog.entity, User) and dialog.entity.is_self):
+                    continue
+                try:
+                    if dialog.is_channel: await client(LeaveChannelRequest(dialog.entity))
+                    else: await client.delete_dialog(dialog.entity)
+                except: pass
 
         except Exception as e:
             print(f"!!! [{account_id}] ОШИБКА: {e}", flush=True)
@@ -44,8 +51,6 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
         finally:
             await client.disconnect()
 
-import random # Добавь в самый верх файла, если нет
-
 async def process_queue(accounts_list: list, bot_name: str):
     total = len(accounts_list)
     print(f"=== ЗАПУСК {bot_name} ({total} шт) В 1 ПОТОК ===", flush=True)
@@ -55,8 +60,8 @@ async def process_queue(accounts_list: list, bot_name: str):
         await run_single_account(acc_id, session_enc, bot_name)
         
         if index < total - 1:
-            # Рандомная пауза между аккаунтами от 2 до 5 минут
-            delay = random.randint(120, 300)
+            # СНИЖЕННАЯ ПАУЗА: 20-40 секунд
+            delay = random.randint(20, 40)
             print(f"--- ПАУЗА {delay} СЕК ПЕРЕД СЛЕДУЮЩИМ ---", flush=True)
             await asyncio.sleep(delay)
             
