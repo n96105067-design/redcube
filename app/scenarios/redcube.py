@@ -18,21 +18,27 @@ async def run_redcube(account_id: int, client, db):
     except Exception:
         pass 
 
-    # Умный кликер (ищет точное совпадение или конкретную фразу)
+    # Умный кликер
     async def click_btn(text_variants, delay=1.5):
-        await asyncio.sleep(delay) # Ждем, пока бот прислат сообщение
+        await asyncio.sleep(delay)
         msgs = await client.get_messages(bot, limit=5)
         for msg in msgs:
             if not msg.buttons: continue
             for row in msg.buttons:
                 for btn in row:
                     btn_text = btn.text.lower()
-                    # Проверка: либо точное совпадение, либо фраза целиком
-                    if any(btn_text == variant or (len(variant) > 4 and variant in btn_text) for variant in text_variants):
-                        # Исключение: не жать на Checks, если ищем Check
-                        if variant == "check" and "checks" in btn_text:
-                            continue
+                    
+                    match_found = False
+                    for variant in text_variants:
+                        # Проверяем точное совпадение или вхождение
+                        if btn_text == variant or (len(variant) > 4 and variant in btn_text):
+                            # Исключение: не жать на Checks, если ищем Check
+                            if variant == "check" and "checks" in btn_text:
+                                continue
+                            match_found = True
+                            break
                             
+                    if match_found:
                         print(f"[{account_id}] -> {btn.text}", flush=True)
                         await msg.click(text=btn.text)
                         return True
@@ -42,7 +48,7 @@ async def run_redcube(account_id: int, client, db):
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(2) 
     
-    # Подписка (если есть кнопки)
+    # Подписка
     msgs = await client.get_messages(bot, limit=5)
     for msg in msgs:
         if msg.buttons:
@@ -54,10 +60,8 @@ async def run_redcube(account_id: int, client, db):
                             await client(JoinChannelRequest(ch))
                         except: pass
                         
-    # Ищем именно "проверить подписку" или "check subscription", чтобы не нажать Checks
     await click_btn(["проверить", "check subscription"], delay=1)
     
-    # Сброс меню
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(1.5)
 
