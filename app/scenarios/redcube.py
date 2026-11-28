@@ -17,28 +17,28 @@ async def run_redcube(account_id: int, client, db):
     except Exception:
         pass 
 
-    # Умный кликер
-    async def click_btn(text_variants, delay=1.5):
-        await asyncio.sleep(delay)
-        msgs = await client.get_messages(bot, limit=3) 
-        
-        for msg in msgs:
-            if not msg.buttons: continue
-            for row in msg.buttons:
-                for btn in row:
-                    btn_text = btn.text.lower()
-                    
-                    for variant in text_variants:
-                        # Исключаем путаницу Check / Checks
-                        if variant == "check" and "checks" in btn_text:
-                            continue
-                            
-                        # Просто ищем вхождение текста
-                        if variant in btn_text:
-                            print(f"[{account_id}] -> {btn.text}", flush=True)
-                            await msg.click(text=btn.text)
-                            return True
-                            
+    # Умный кликер с попытками
+    async def click_btn(text_variants, delay=1.5, retries=3):
+        for attempt in range(retries):
+            await asyncio.sleep(delay)
+            # Увеличили глубину поиска до 10 сообщений
+            msgs = await client.get_messages(bot, limit=10) 
+            
+            for msg in msgs:
+                if not msg.buttons: continue
+                for row in msg.buttons:
+                    for btn in row:
+                        btn_text = btn.text.lower()
+                        
+                        for variant in text_variants:
+                            if variant == "check" and "checks" in btn_text:
+                                continue
+                            if variant in btn_text:
+                                print(f"[{account_id}] -> {btn.text}", flush=True)
+                                await msg.click(text=btn.text)
+                                return True
+                                
+            print(f"[{account_id}] Кнопка {text_variants} не найдена (попытка {attempt+1}/{retries})...", flush=True)
         return False
 
     # 1. СТАРТ
@@ -46,7 +46,7 @@ async def run_redcube(account_id: int, client, db):
     await asyncio.sleep(2) 
     
     # Подписка
-    msgs = await client.get_messages(bot, limit=3)
+    msgs = await client.get_messages(bot, limit=5)
     for msg in msgs:
         if msg.buttons:
             for row in msg.buttons:
@@ -106,12 +106,9 @@ async def run_redcube(account_id: int, client, db):
                     await click_btn(["max", "макс", "все"], delay=1.5) 
                 else:
                     print(f"[{account_id}] Обычный чек на 0.1$", flush=True)
-                    await click_btn(["min", "мин"], delay=1.5) # Ищем Min
+                    await click_btn(["min", "мин"], delay=1.5) 
                     
-                # Выбор активаций (1 шт) - на экране это обычно "Skip > • 1"
                 await click_btn(["skip", "активаци", "1"], delay=1.5) 
-                
-                # Копируем
                 await click_btn(["copy", "копировать"], delay=2) 
                 
                 final_msgs = await client.get_messages(bot, limit=5)
@@ -141,6 +138,18 @@ async def run_redcube(account_id: int, client, db):
                         acc.status = AccountStatus.ERROR
                         acc.last_error = "Не удалось скопировать чек"
                     await db.commit()
+            else:
+                print(f"[{account_id}] ОШИБКА: Не найдена кнопка 'Create check'", flush=True)
+                if acc:
+                    acc.status = AccountStatus.ERROR
+                    acc.last_error = "Не найдена кнопка Create check"
+                await db.commit()
+        else:
+            print(f"[{account_id}] ОШИБКА: Не найдена кнопка 'Checks'", flush=True)
+            if acc:
+                acc.status = AccountStatus.ERROR
+                acc.last_error = "Не найдена кнопка Checks"
+            await db.commit()
     else:
         print(f"[{account_id}] Баланс {current_balance}$. Создавать нечего, пропуск.", flush=True)
         if acc: 
