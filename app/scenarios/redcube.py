@@ -11,34 +11,38 @@ async def run_redcube(account_id: int, client, db):
     print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ({BOT_USERNAME}) ===", flush=True)
     bot = await client.get_entity(BOT_USERNAME)
 
-    # --- РАЗБЛОКИРОВКА БОТА ПЕРЕД СТАРТОМ ---
+    # Разблокировка
     try:
         await client(UnblockRequest(id=bot))
         print(f"[{account_id}] Бот разблокирован", flush=True)
     except Exception:
         pass 
-    # ----------------------------------------
 
-    async def click_btn(text_variants):
-        for _ in range(10): 
-            msgs = await client.get_messages(bot, limit=5)
-            for msg in msgs:
-                if not msg.buttons: continue
-                for row in msg.buttons:
-                    for btn in row:
-                        btn_text = btn.text.lower()
-                        if any(variant in btn_text for variant in text_variants):
-                            print(f"[{account_id}] -> {btn.text}", flush=True)
-                            await msg.click(text=btn.text)
-                            return True
-            await asyncio.sleep(1)
+    # Умный кликер (ищет точное совпадение или конкретную фразу)
+    async def click_btn(text_variants, delay=1.5):
+        await asyncio.sleep(delay) # Ждем, пока бот прислат сообщение
+        msgs = await client.get_messages(bot, limit=5)
+        for msg in msgs:
+            if not msg.buttons: continue
+            for row in msg.buttons:
+                for btn in row:
+                    btn_text = btn.text.lower()
+                    # Проверка: либо точное совпадение, либо фраза целиком
+                    if any(btn_text == variant or (len(variant) > 4 and variant in btn_text) for variant in text_variants):
+                        # Исключение: не жать на Checks, если ищем Check
+                        if variant == "check" and "checks" in btn_text:
+                            continue
+                            
+                        print(f"[{account_id}] -> {btn.text}", flush=True)
+                        await msg.click(text=btn.text)
+                        return True
         return False
 
     # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(2) 
     
-    # Подписка
+    # Подписка (если есть кнопки)
     msgs = await client.get_messages(bot, limit=5)
     for msg in msgs:
         if msg.buttons:
@@ -50,24 +54,26 @@ async def run_redcube(account_id: int, client, db):
                             await client(JoinChannelRequest(ch))
                         except: pass
                         
-    await click_btn(["проверить", "check"])
+    # Ищем именно "проверить подписку" или "check subscription", чтобы не нажать Checks
+    await click_btn(["проверить", "check subscription"], delay=1)
     
+    # Сброс меню
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(2)
+    await asyncio.sleep(1.5)
 
     # 2. СПИНЫ
     print(f"[{account_id}] Крутим спины...", flush=True)
     if await click_btn(["bonus spin", "бонус спин"]):
-        await click_btn(["spin", "крутить"])
-        await asyncio.sleep(3) 
-        await click_btn(["claim", "забрать", "take"])
-        await click_btn(["spin", "крутить"])
-        await asyncio.sleep(3)
+        await click_btn(["spin", "крутить"], delay=2)
+        await asyncio.sleep(2.5) 
+        await click_btn(["claim", "забрать", "take"], delay=1)
+        await click_btn(["spin", "крутить"], delay=2)
+        await asyncio.sleep(2.5)
 
     # 3. ЗАПРАШИВАЕМ БАЛАНС
     print(f"[{account_id}] Проверяем баланс...", flush=True)
     await client.send_message(bot, "Баланс")
-    await asyncio.sleep(2)
+    await asyncio.sleep(1.5)
     
     current_balance = 0.0
     msgs_bal = await client.get_messages(bot, limit=3)
@@ -89,20 +95,20 @@ async def run_redcube(account_id: int, client, db):
         print(f"[{account_id}] Баланс {current_balance}$. Идем в Чеки...", flush=True)
         
         await client.send_message(bot, f"/start {REF_CODE}")
-        await asyncio.sleep(2)
+        await asyncio.sleep(1.5)
         
-        if await click_btn(["checks", "чеки"]):
-            await click_btn(["create check", "создать чек"])
+        if await click_btn(["checks", "чеки"], delay=1):
+            await click_btn(["create check", "создать чек"], delay=1.5)
             
             if current_balance > 0.1:
                 print(f"[{account_id}] ДЖЕКПОТ! Чек на всё ({current_balance}$)", flush=True)
-                await click_btn(["max", "макс"]) 
+                await click_btn(["max", "макс"], delay=1.5) 
             else:
                 print(f"[{account_id}] Обычный чек на 0.1$", flush=True)
-                await click_btn(["0.1", "min"]) 
+                await click_btn(["0.1", "min"], delay=1.5) 
                 
-            await click_btn(["activation", "активаци", "1", "skip"]) 
-            await click_btn(["copy", "копировать"]) 
+            await click_btn(["activation", "активаци", "1", "skip"], delay=1.5) 
+            await click_btn(["copy", "копировать"], delay=1.5) 
             
             final_msgs = await client.get_messages(bot, limit=5)
             check_link = None
@@ -121,7 +127,15 @@ async def run_redcube(account_id: int, client, db):
                 print(f"[{account_id}] ЧЕК: {check_link}", flush=True)
                 new_check = Check(account_id=account_id, amount_usd=current_balance, activations=1, link=check_link, status=CheckStatus.CREATED)
                 db.add(new_check)
-                if acc: acc.status = AccountStatus.CHECKED
+                if acc: 
+                    acc.status = AccountStatus.CHECKED
+                    acc.balance = 0.0
+                await db.commit()
+            else:
+                print(f"[{account_id}] ОШИБКА: Баланс {current_balance}$, но чек не создан!", flush=True)
+                if acc:
+                    acc.status = AccountStatus.ERROR
+                    acc.last_error = "Не удалось скопировать чек"
                 await db.commit()
     else:
         print(f"[{account_id}] Баланс {current_balance}$. Создавать нечего, пропуск.", flush=True)
