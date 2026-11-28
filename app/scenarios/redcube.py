@@ -11,26 +11,34 @@ async def run_redcube(account_id: int, client, db):
     print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ({BOT_USERNAME}) ===", flush=True)
     bot = await client.get_entity(BOT_USERNAME)
 
+    # Разблокировка
     try:
         await client(UnblockRequest(id=bot))
     except Exception:
         pass 
 
-    async def click_btn(text_variants, delay=2):
+    # Умный кликер
+    async def click_btn(text_variants, delay=1.5):
         await asyncio.sleep(delay)
-        msgs = await client.get_messages(bot, limit=5) 
+        msgs = await client.get_messages(bot, limit=3) 
+        
         for msg in msgs:
             if not msg.buttons: continue
             for row in msg.buttons:
                 for btn in row:
                     btn_text = btn.text.lower()
+                    
                     for variant in text_variants:
+                        # Исключаем путаницу Check / Checks
                         if variant == "check" and "checks" in btn_text:
                             continue
-                        if btn_text == variant or (len(variant) > 3 and variant in btn_text):
+                            
+                        # Просто ищем вхождение текста
+                        if variant in btn_text:
                             print(f"[{account_id}] -> {btn.text}", flush=True)
                             await msg.click(text=btn.text)
                             return True
+                            
         return False
 
     # 1. СТАРТ
@@ -57,7 +65,7 @@ async def run_redcube(account_id: int, client, db):
     # 2. СПИНЫ
     print(f"[{account_id}] Крутим спины...", flush=True)
     if await click_btn(["bonus spin", "бонус спин"], delay=1.5):
-        await click_btn(["spin", "крутить", "spinning"], delay=2)
+        await click_btn(["spin", "крутить"], delay=2)
         await asyncio.sleep(3) 
         await click_btn(["claim", "забрать", "take"], delay=1.5)
         await click_btn(["spin", "крутить"], delay=2)
@@ -93,25 +101,17 @@ async def run_redcube(account_id: int, client, db):
         if await click_btn(["checks", "чеки"], delay=1.5):
             if await click_btn(["create check", "создать чек"], delay=1.5):
                 
-                # --- РЕНТГЕН КНОПОК ---
-                print(f"[{account_id}] Ждем появления меню суммы...", flush=True)
-                await asyncio.sleep(3)
-                debug_msgs = await client.get_messages(bot, limit=3)
-                for m in debug_msgs:
-                    if m.buttons:
-                        for row in m.buttons:
-                            for btn in row:
-                                print(f"[{account_id}] КНОПКА НА ЭКРАНЕ: '{btn.text}'", flush=True)
-                # ----------------------
-                
                 if current_balance > 0.1:
                     print(f"[{account_id}] ДЖЕКПОТ! Чек на всё ({current_balance}$)", flush=True)
                     await click_btn(["max", "макс", "все"], delay=1.5) 
                 else:
                     print(f"[{account_id}] Обычный чек на 0.1$", flush=True)
-                    await click_btn(["0.1", "0,1", "min", "мин"], delay=1.5) 
+                    await click_btn(["min", "мин"], delay=1.5) # Ищем Min
                     
-                await click_btn(["activation", "активаци", "1", "skip", "макс"], delay=1.5) 
+                # Выбор активаций (1 шт) - на экране это обычно "Skip > • 1"
+                await click_btn(["skip", "активаци", "1"], delay=1.5) 
+                
+                # Копируем
                 await click_btn(["copy", "копировать"], delay=2) 
                 
                 final_msgs = await client.get_messages(bot, limit=5)
