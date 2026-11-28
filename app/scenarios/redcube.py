@@ -14,38 +14,31 @@ async def run_redcube(account_id: int, client, db):
     # Разблокировка
     try:
         await client(UnblockRequest(id=bot))
-        print(f"[{account_id}] Бот разблокирован", flush=True)
     except Exception:
         pass 
 
-    # Умный кликер (ищет только в последнем сообщении)
+    # Умный кликер (ищет в последних 5 сообщениях, но не путает Check и Checks)
     async def click_btn(text_variants, delay=1.5):
         await asyncio.sleep(delay)
-        # Берем ТОЛЬКО последнее сообщение, чтобы не нажать на кнопку из старого меню
-        msgs = await client.get_messages(bot, limit=1) 
+        msgs = await client.get_messages(bot, limit=5) 
         
-        if not msgs:
-            return False
-            
-        msg = msgs[0]
-        if not msg.buttons:
-            return False
-
-        available_buttons = []
-        for row in msg.buttons:
-            for btn in row:
-                btn_text = btn.text.lower()
-                available_buttons.append(btn.text)
-                
-                # Проверяем совпадения
-                for variant in text_variants:
-                    if variant in btn_text:
-                        print(f"[{account_id}] -> {btn.text}", flush=True)
-                        await msg.click(text=btn.text)
-                        return True
-                        
-        # Если ничего не нашли, выводим список кнопок в лог (поможет понять, как они называются)
-        print(f"[{account_id}] !!! Не найдено: {text_variants}. Доступные кнопки: {available_buttons}", flush=True)
+        for msg in msgs:
+            if not msg.buttons: continue
+            for row in msg.buttons:
+                for btn in row:
+                    btn_text = btn.text.lower()
+                    
+                    for variant in text_variants:
+                        # Если ищем "check", пропускаем кнопку "checks"
+                        if variant == "check" and "checks" in btn_text:
+                            continue
+                            
+                        # Проверяем точное совпадение или вхождение
+                        if btn_text == variant or (len(variant) > 3 and variant in btn_text):
+                            print(f"[{account_id}] -> {btn.text}", flush=True)
+                            await msg.click(text=btn.text)
+                            return True
+                            
         return False
 
     # 1. СТАРТ
@@ -53,17 +46,18 @@ async def run_redcube(account_id: int, client, db):
     await asyncio.sleep(2) 
     
     # Подписка
-    msgs = await client.get_messages(bot, limit=1)
-    if msgs and msgs[0].buttons:
-        for row in msgs[0].buttons:
-            for btn in row:
-                if btn.url and "t.me" in btn.url:
-                    try:
-                        ch = await client.get_entity(btn.url.split("t.me/")[-1])
-                        await client(JoinChannelRequest(ch))
-                    except: pass
-                    
-    await click_btn(["проверить", "check"], delay=1)
+    msgs = await client.get_messages(bot, limit=3)
+    for msg in msgs:
+        if msg.buttons:
+            for row in msg.buttons:
+                for btn in row:
+                    if btn.url and "t.me" in btn.url:
+                        try:
+                            ch = await client.get_entity(btn.url.split("t.me/")[-1])
+                            await client(JoinChannelRequest(ch))
+                        except: pass
+                        
+    await click_btn(["проверить", "check subscription"], delay=1)
     
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(2)
@@ -72,7 +66,7 @@ async def run_redcube(account_id: int, client, db):
     print(f"[{account_id}] Крутим спины...", flush=True)
     if await click_btn(["bonus spin", "бонус спин"], delay=1.5):
         await click_btn(["spin", "крутить", "spinning"], delay=2)
-        await asyncio.sleep(3) # Ждем анимацию
+        await asyncio.sleep(3) 
         await click_btn(["claim", "забрать", "take"], delay=1.5)
         await click_btn(["spin", "крутить"], delay=2)
         await asyncio.sleep(3)
@@ -83,7 +77,7 @@ async def run_redcube(account_id: int, client, db):
     await asyncio.sleep(2)
     
     current_balance = 0.0
-    msgs_bal = await client.get_messages(bot, limit=2)
+    msgs_bal = await client.get_messages(bot, limit=3)
     for m in msgs_bal:
         if m.text:
             match_bal = re.search(r'[Бб]аланс:\s*([\d\.\,]+)|[Bb]alance:\s*([\d\.\,]+)', m.text)
@@ -114,13 +108,10 @@ async def run_redcube(account_id: int, client, db):
                 print(f"[{account_id}] Обычный чек на 0.1$", flush=True)
                 await click_btn(["0.1", "0,1", "min", "мин"], delay=1.5) 
                 
-            # Выбор активаций (1 шт)
             await click_btn(["activation", "активаци", "1", "skip", "макс"], delay=1.5) 
-            
-            # Копируем
             await click_btn(["copy", "копировать"], delay=2) 
             
-            final_msgs = await client.get_messages(bot, limit=3)
+            final_msgs = await client.get_messages(bot, limit=5)
             check_link = None
             
             for msg in final_msgs:
