@@ -17,12 +17,11 @@ async def run_redcube(account_id: int, client, db):
     except Exception:
         pass 
 
-    # Умный кликер с попытками
-    async def click_btn(text_variants, delay=1.5, retries=3):
+    # Умный кликер (ищет кнопки в последних 5 сообщениях, предпочитая новые)
+    async def click_btn(text_variants, delay=2.0, retries=3):
         for attempt in range(retries):
             await asyncio.sleep(delay)
-            # Увеличили глубину поиска до 10 сообщений
-            msgs = await client.get_messages(bot, limit=10) 
+            msgs = await client.get_messages(bot, limit=5)
             
             for msg in msgs:
                 if not msg.buttons: continue
@@ -31,21 +30,19 @@ async def run_redcube(account_id: int, client, db):
                         btn_text = btn.text.lower()
                         
                         for variant in text_variants:
-                            if variant == "check" and "checks" in btn_text:
-                                continue
                             if variant in btn_text:
                                 print(f"[{account_id}] -> {btn.text}", flush=True)
                                 await msg.click(text=btn.text)
                                 return True
                                 
-            print(f"[{account_id}] Кнопка {text_variants} не найдена (попытка {attempt+1}/{retries})...", flush=True)
+            print(f"[{account_id}] Не найдено {text_variants} (попытка {attempt+1}/{retries})...", flush=True)
         return False
 
     # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(2) 
+    await asyncio.sleep(3) 
     
-    # Подписка
+    # Подписка (если есть)
     msgs = await client.get_messages(bot, limit=5)
     for msg in msgs:
         if msg.buttons:
@@ -59,19 +56,22 @@ async def run_redcube(account_id: int, client, db):
                         
     await click_btn(["проверить", "check subscription"], delay=1)
     
+    # Возвращаем главное меню
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(2)
+    await asyncio.sleep(3)
 
-    # 2. СПИНЫ
+    # 2. БОНУС СПИН
     print(f"[{account_id}] Крутим спины...", flush=True)
-    if await click_btn(["bonus spin", "бонус спин"], delay=1.5):
-        await click_btn(["spin", "крутить"], delay=2)
-        await asyncio.sleep(3) 
-        await click_btn(["claim", "забрать", "take"], delay=1.5)
-        await click_btn(["spin", "крутить"], delay=2)
+    if await click_btn(["бонус спин"], delay=2):
+        # Первый спин
+        await click_btn(["крутить"], delay=2)
+        await asyncio.sleep(3) # Ждем анимацию
+        await click_btn(["забрать спин", "крутить"], delay=2)
+        # Второй спин
+        await click_btn(["крутить"], delay=2)
         await asyncio.sleep(3)
 
-    # 3. ЗАПРАШИВАЕМ БАЛАНС
+    # 3. ЗАПРАШИВАЕМ БАЛАНС (пишем текстом в чат)
     print(f"[{account_id}] Проверяем баланс...", flush=True)
     await client.send_message(bot, "Баланс")
     await asyncio.sleep(2)
@@ -95,21 +95,25 @@ async def run_redcube(account_id: int, client, db):
     if current_balance >= 0.1:
         print(f"[{account_id}] Баланс {current_balance}$. Идем в Чеки...", flush=True)
         
+        # ОБЯЗАТЕЛЬНО возвращаем меню через /start, иначе кнопки "Чеки" нет!
         await client.send_message(bot, f"/start {REF_CODE}")
-        await asyncio.sleep(2)
+        await asyncio.sleep(3)
         
-        if await click_btn(["checks", "чеки"], delay=1.5):
-            if await click_btn(["create check", "создать чек"], delay=1.5):
+        if await click_btn(["чеки"], delay=2):
+            if await click_btn(["создать чек"], delay=2):
                 
                 if current_balance > 0.1:
                     print(f"[{account_id}] ДЖЕКПОТ! Чек на всё ({current_balance}$)", flush=True)
-                    await click_btn(["max", "макс", "все"], delay=1.5) 
+                    await click_btn(["макс"], delay=2) 
                 else:
                     print(f"[{account_id}] Обычный чек на 0.1$", flush=True)
-                    await click_btn(["min", "мин"], delay=1.5) 
+                    await click_btn(["мин"], delay=2) 
                     
-                await click_btn(["skip", "активаци", "1"], delay=1.5) 
-                await click_btn(["copy", "копировать"], delay=2) 
+                # Экран выбора активаций
+                await click_btn(["пропустить", "1"], delay=2) 
+                
+                # Копируем
+                await click_btn(["копировать"], delay=3) 
                 
                 final_msgs = await client.get_messages(bot, limit=5)
                 check_link = None
@@ -139,16 +143,16 @@ async def run_redcube(account_id: int, client, db):
                         acc.last_error = "Не удалось скопировать чек"
                     await db.commit()
             else:
-                print(f"[{account_id}] ОШИБКА: Не найдена кнопка 'Create check'", flush=True)
+                print(f"[{account_id}] ОШИБКА: Не найдена кнопка 'Создать чек'", flush=True)
                 if acc:
                     acc.status = AccountStatus.ERROR
-                    acc.last_error = "Не найдена кнопка Create check"
+                    acc.last_error = "Не найдена кнопка Создать чек"
                 await db.commit()
         else:
-            print(f"[{account_id}] ОШИБКА: Не найдена кнопка 'Checks'", flush=True)
+            print(f"[{account_id}] ОШИБКА: Не найдена кнопка 'Чеки'", flush=True)
             if acc:
                 acc.status = AccountStatus.ERROR
-                acc.last_error = "Не найдена кнопка Checks"
+                acc.last_error = "Не найдена кнопка Чеки"
             await db.commit()
     else:
         print(f"[{account_id}] Баланс {current_balance}$. Создавать нечего, пропуск.", flush=True)
