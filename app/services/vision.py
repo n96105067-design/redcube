@@ -1,19 +1,23 @@
 import os
 import re
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 
-# Настройка Gemini
-genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
-vision_model = genai.GenerativeModel('gemini-1.5-flash')
+# Инициализируем клиент. Он автоматически подхватит GEMINI_API_KEY из Render.
+client = genai.Client()
 
 async def solve_captcha(image_bytes):
     """Отправляет картинку в Gemini и просит решить пример"""
     try:
         prompt = "На картинке капча. Прочитай текст, реши математический пример и напиши ТОЛЬКО итоговое число цифрами. Ничего больше не пиши."
-        response = vision_model.generate_content([
-            prompt,
-            {'mime_type': 'image/jpeg', 'data': image_bytes}
-        ])
+        
+        response = await client.aio.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=[
+                types.Part.from_bytes(data=image_bytes, mime_type='image/jpeg'),
+                prompt
+            ]
+        )
         # Очищаем ответ от лишних пробелов и символов
         answer = re.sub(r'[^\d-]', '', response.text.strip())
         return answer
