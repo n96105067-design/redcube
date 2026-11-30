@@ -26,6 +26,8 @@
         <div style="display: flex; gap: 10px;">
             <select id="botSelectPrem" style="background:#1a1a22; color:#fff; border:1px solid #333; border-radius:6px; padding:5px;">
                 <option value="redcube">RedCube</option>
+                <option value="chain">Цепочка (RedCube + Bot2)</option>
+                <option value="bot2">Bot2 (Капча)</option>
             </select>
             <button onclick="runAll(true)" style="background:linear-gradient(90deg,#e11d48,#7c3aed); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Запустить Premium</button>
         </div>
@@ -39,6 +41,8 @@
         <div style="display: flex; gap: 10px;">
             <select id="botSelect" style="background:#1a1a22; color:#fff; border:1px solid #333; border-radius:6px; padding:5px;">
                 <option value="redcube">RedCube</option>
+                <option value="chain">Цепочка (RedCube + Bot2)</option>
+                <option value="bot2">Bot2 (Капча)</option>
             </select>
             <button onclick="runAll(false)" style="background:linear-gradient(90deg,#e11d48,#7c3aed); color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Запустить Все</button>
         </div>
@@ -94,7 +98,7 @@ async function runAcc(id, isPrem) {
 
 async function runAll(isPrem) {
     const bot = isPrem ? document.getElementById('botSelectPrem').value : document.getElementById('botSelect').value;
-    if(!confirm(`Запустить новые аккаунты на бота ${bot}?`)) return;
+    if(!confirm(`Запустить новые аккаунты на режим ${bot}?`)) return;
     
     alert("Запускаю очередь...");
     await fetch('/api/accounts/run-all', { 
