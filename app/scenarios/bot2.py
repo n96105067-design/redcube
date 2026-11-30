@@ -17,12 +17,11 @@ async def run_bot2(account_id: int, client, db):
     except Exception:
         pass
 
-    # 1. СТАРТ
     print(f"[{account_id}] Отправка /start {REF_CODE}...", flush=True)
     await client.send_message(BOT_USERNAME, f"/start {REF_CODE}")
     await asyncio.sleep(4)
 
-    # 2. ПОДПИСКА
+    # Подписка
     msgs = await client.get_messages(BOT_USERNAME, limit=5)
     for msg in msgs:
         if msg.buttons:
@@ -36,12 +35,11 @@ async def run_bot2(account_id: int, client, db):
                                 channel = await client.get_entity(btn.url.split("/")[-1])
                                 await client(JoinChannelRequest(channel))
                             print(f"[{account_id}] ✅ Подписка на {btn.url}", flush=True)
-                        except Exception as e:
+                        except Exception:
                             pass
                         await asyncio.sleep(1)
 
-    # 3. ПОЛУЧАЕМ КАПЧУ
-    print(f"[{account_id}] Запрос капчи (повторный /start)...", flush=True)
+    print(f"[{account_id}] Запрос капчи...", flush=True)
     await client.send_message(BOT_USERNAME, f"/start {REF_CODE}")
     await asyncio.sleep(4)
 
@@ -56,7 +54,6 @@ async def run_bot2(account_id: int, client, db):
         print(f"[{account_id}] ❌ Капча не найдена", flush=True)
         return
 
-    # 4. РЕШАЕМ КАПЧУ
     print(f"[{account_id}] Скачивание капчи...", flush=True)
     img_bytes = await captcha_msg.download_media(bytes)
     
@@ -65,12 +62,12 @@ async def run_bot2(account_id: int, client, db):
         print(f"[{account_id}] ❌ Не удалось распознать", flush=True)
         return
 
-    # 5. ОТПРАВЛЯЕМ ОТВЕТ ПРОСТО В ЧАТ (БЕЗ РЕПЛАЯ)
-    print(f"[{account_id}] Отправка ответа: '{answer}'...", flush=True)
-    await client.send_message(BOT_USERNAME, answer)
+    # ОТПРАВЛЯЕМ РЕПЛАЕМ
+    print(f"[{account_id}] Отправка ответа '{answer}' реплаем...", flush=True)
+    await client.send_message(BOT_USERNAME, answer, reply_to=captcha_msg.id)
     await asyncio.sleep(5)
 
-    # 6. ПРОВЕРКА
+    # ПРОВЕРКА
     final_msgs = await client.get_messages(BOT_USERNAME, limit=3)
     print(f"\n=== [{account_id}] ДАМП ОТВЕТОВ БОТА ===", flush=True)
     is_success = False
