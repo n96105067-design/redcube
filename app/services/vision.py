@@ -4,15 +4,16 @@ import asyncio
 from google import genai
 from google.genai import types
 
-client = genai.Client()
+# Явно указываем стабильный API v1, чтобы избежать ошибок 404 на v1beta
+client = genai.Client(http_options=types.HttpOptions(api_version='v1'))
 
 async def solve_captcha(image_bytes):
     prompt = "На картинке капча. Прочитай текст, реши математический пример и напиши ТОЛЬКО итоговое число цифрами. Ничего больше не пиши."
     
-    # Используем стабильную 1.5-flash
-    model_name = "gemini-1.5-flash"
+    # Актуальная модель, которая точно поддерживает изображения
+    model_name = "gemini-4-hydrogen"
     
-    for attempt in range(5): # Делаем 5 попыток
+    for attempt in range(3):
         try:
             response = await client.aio.models.generate_content(
                 model=model_name,
@@ -21,13 +22,15 @@ async def solve_captcha(image_bytes):
                     prompt
                 ]
             )
+            # Очищаем ответ от лишних символов
             answer = re.sub(r'[^\d-]', '', response.text.strip())
             return answer
+            
         except Exception as e:
-            print(f"Ошибка Gemini (попытка {attempt+1}/5): {e}", flush=True)
-            if attempt < 4:
-                print("Ждем 10 секунд...", flush=True)
-                await asyncio.sleep(10) # Увеличили паузу
+            print(f"Ошибка Gemini (попытка {attempt+1}/3): {e}", flush=True)
+            if attempt < 2:
+                print("Ждем 5 секунд и пробуем снова...", flush=True)
+                await asyncio.sleep(5)
             else:
-                print("Все 5 попыток провалились.", flush=True)
+                print("Все 3 попытки провалились.", flush=True)
                 return None
