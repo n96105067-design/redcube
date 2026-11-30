@@ -4,6 +4,8 @@ from app.services.tg_client import get_tg_client
 from app.models import Account, AccountStatus
 from app.database import get_session_factory
 from app.scenarios.redcube import run_redcube
+from app.scenarios.bot2 import run_bot2
+from app.services.profile import randomize_profile
 from telethon.tl.functions.contacts import BlockRequest
 from telethon.tl.functions.channels import LeaveChannelRequest
 from telethon.tl.types import User
@@ -20,11 +22,22 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
             acc = await db.get(Account, account_id)
             if acc: acc.status = AccountStatus.ACTIVE; await db.commit()
 
-            # ВЫБОР СЦЕНАРИЯ
-            if bot_name == "redcube":
+            # 1. СМЕНА ПРОФИЛЯ
+            print(f"[{account_id}] Смена профиля...", flush=True)
+            await randomize_profile(client)
+
+            # 2. ВЫПОЛНЕНИЕ СЦЕНАРИЕВ
+            if bot_name == "chain":
+                print(f"[{account_id}] Запуск RedCube...", flush=True)
                 await run_redcube(account_id, client, db)
-            else:
-                print(f"Бот {bot_name} пока не написан")
+                print(f"[{account_id}] Пауза 15 сек перед Bot2...", flush=True)
+                await asyncio.sleep(15)
+                print(f"[{account_id}] Запуск Bot2...", flush=True)
+                await run_bot2(account_id, client, db)
+            elif bot_name == "redcube":
+                await run_redcube(account_id, client, db)
+            elif bot_name == "bot2":
+                await run_bot2(account_id, client, db)
 
             # ОЧИСТКА ПОСЛЕ РАБОТЫ
             try:
@@ -60,7 +73,6 @@ async def process_queue(accounts_list: list, bot_name: str):
         await run_single_account(acc_id, session_enc, bot_name)
         
         if index < total - 1:
-            # СНИЖЕННАЯ ПАУЗА: 20-40 секунд
             delay = random.randint(20, 40)
             print(f"--- ПАУЗА {delay} СЕК ПЕРЕД СЛЕДУЮЩИМ ---", flush=True)
             await asyncio.sleep(delay)
