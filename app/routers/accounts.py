@@ -1,6 +1,6 @@
 import asyncio
 import os
-os.environ['TMPDIR'] = '/tmp'
+os.environ['TMPDIR'] = '/tmp'  # Важно для Render, чтобы не было ошибки disk I/O error
 import zipfile
 import tempfile
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File, Body
@@ -105,7 +105,8 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
                 new_acc = Account(phone=phone, session_enc=enc_session, status=AccountStatus.NEW)
                 db.add(new_acc)
                 added += 1
-            except Exception:
+            except Exception as e:
+                print(f"Ошибка TXT: {e}", flush=True)
                 errors += 1
                 
     elif filename.endswith('.zip'):
@@ -122,11 +123,16 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
             for root, dirs, files in os.walk(tmpdir):
                 for f in files:
                     if f.endswith('.session'):
+                        print(f"Найден файл: {f}", flush=True)
                         try:
                             client_name = os.path.join("/tmp", f).replace('.session', '')
                             client = TelegramClient(client_name, s.tg_api_id, s.tg_api_hash, timeout=10)
                             await client.connect()
-                            if await client.is_user_authorized():
+                            
+                            is_auth = await client.is_user_authorized()
+                            print(f"Авторизация {f}: {is_auth}", flush=True)
+                            
+                            if is_auth:
                                 me = await client.get_me()
                                 phone = f"+{me.phone}" if me.phone else "unknown"
                                 session_str = StringSession.save(client.session)
@@ -135,9 +141,17 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
                                     enc_session = encrypt_session(session_str)
                                     db.add(Account(phone=phone, session_enc=enc_session, status=AccountStatus.NEW))
                                     added += 1
+                                    print(f"Аккаунт {phone} добавлен в базу!", flush=True)
+                                else:
+                                    print(f"Аккаунт {phone} уже есть в базе.", flush=True)
+                            else:
+                                print(f"❌ Сессия {f} не авторизована (мертвая или формат Pyrogram).", flush=True)
+                                
                             await client.disconnect()
                             await asyncio.sleep(1)
-                        except: errors += 1
+                        except Exception as e: 
+                            print(f"❌ Ошибка с файлом {f}: {e}", flush=True)
+                            errors += 1
     else:
         raise HTTPException(status_code=400, detail="Только .txt или .zip")
 
