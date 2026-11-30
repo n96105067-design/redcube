@@ -39,20 +39,32 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
             elif bot_name == "bot2":
                 await run_bot2(account_id, client, db)
 
-            # ОЧИСТКА ПОСЛЕ РАБОТЫ
-            try:
-                bot = await client.get_entity("redcubebetuize6bot")
-                await client(BlockRequest(id=bot))
-                await client.delete_dialog(bot)
-            except: pass
-
-            async for dialog in client.iter_dialogs(limit=20):
+            # --- ЖЕСТКАЯ ОЧИСТКА ---
+            print(f"[{account_id}] Тотальная очистка аккаунта...", flush=True)
+            
+            # Берем больше диалогов, чтобы точно все почистить
+            async for dialog in client.iter_dialogs(limit=100):
+                # Оставляем только служебные сообщения Telegram (коды) и Избранное
                 if dialog.entity.id in [777000, 42777] or (isinstance(dialog.entity, User) and dialog.entity.is_self):
                     continue
+                
                 try:
-                    if dialog.is_channel: await client(LeaveChannelRequest(dialog.entity))
-                    else: await client.delete_dialog(dialog.entity)
-                except: pass
+                    if isinstance(dialog.entity, User) and dialog.entity.bot:
+                        # Если это БОТ - Блокируем и удаляем
+                        await client(BlockRequest(id=dialog.entity))
+                        await client.delete_dialog(dialog.entity)
+                        print(f"[{account_id}] Бот заблокирован и удален: {dialog.name}", flush=True)
+                    elif dialog.is_channel:
+                        # Если это КАНАЛ или ГРУППА - Выходим
+                        await client(LeaveChannelRequest(dialog.entity))
+                        print(f"[{account_id}] Вышел из канала: {dialog.name}", flush=True)
+                    else:
+                        # Обычные чаты с людьми - просто удаляем
+                        await client.delete_dialog(dialog.entity)
+                except Exception as e:
+                    pass # Пропускаем, если не удалось
+
+            print(f"[{account_id}] Аккаунт чист. ГОТОВО.", flush=True)
 
         except Exception as e:
             print(f"!!! [{account_id}] ОШИБКА: {e}", flush=True)
