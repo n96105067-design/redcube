@@ -1,5 +1,6 @@
 import asyncio
 import os
+os.environ['TMPDIR'] = '/tmp'
 import zipfile
 import tempfile
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File, Body
@@ -28,8 +29,6 @@ async def list_accounts(db: DB, _: User):
         for a in accounts
     ]
 
-# --- СПЕЦИАЛЬНЫЕ МАРШРУТЫ (Должны быть выше /{account_id}) ---
-
 @router.post("/reset-all")
 async def reset_all_accounts(db: DB, _: User):
     await db.execute(update(Account).values(status=AccountStatus.NEW))
@@ -57,8 +56,6 @@ async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User, b
     background_tasks.add_task(process_queue, accounts_data, bot_name)
     return {"ok": True, "message": f"Запущено {len(accounts)} шт на бота {bot_name}"}
 
-# --- МАРШРУТЫ С ID ---
-
 @router.post("/{account_id}/premium")
 async def toggle_premium(account_id: int, db: DB, _: User):
     acc = await db.get(Account, account_id)
@@ -80,8 +77,6 @@ async def delete_account(account_id: int, db: DB, _: User):
     await db.execute(delete(Account).where(Account.id == account_id))
     await db.commit()
     return {"ok": True, "message": "Аккаунт удален"}
-
-# --- ИМПОРТ ---
 
 @router.post("/import")
 async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
@@ -128,7 +123,7 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
                 for f in files:
                     if f.endswith('.session'):
                         try:
-                            client_name = os.path.join(root, f).replace('.session', '')
+                            client_name = os.path.join("/tmp", f).replace('.session', '')
                             client = TelegramClient(client_name, s.tg_api_id, s.tg_api_hash, timeout=10)
                             await client.connect()
                             if await client.is_user_authorized():
