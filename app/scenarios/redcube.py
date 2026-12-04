@@ -1,71 +1,86 @@
 import asyncio
 import re
+import random
 from telethon.tl.functions.channels import JoinChannelRequest
 from telethon.tl.functions.contacts import UnblockRequest
 from app.models import Account, AccountStatus, Check, CheckStatus
 
 REF_CODE = "U1328914700"
-BOT_USERNAME = "redcubebetuize6bot" # Зеркало
+BOT_USERNAME = "redcubebetuize6bot" 
 
 async def run_redcube(account_id: int, client, db):
-    print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ({BOT_USERNAME}) ===", flush=True)
-    bot = await client.get_entity(BOT_USERNAME)
-
+    print(f"=== [{account_id}] СЦЕНАРИЙ REDCUBE ===", flush=True)
+    
     try:
+        bot = await client.get_entity(BOT_USERNAME)
         await client(UnblockRequest(id=bot))
-    except Exception:
-        pass 
+    except Exception as e:
+        print(f"!!! [{account_id}] Бот не найден (возможно заморожен): {e}", flush=True)
+        acc = await db.get(Account, account_id)
+        if acc: 
+            acc.status = AccountStatus.ERROR
+            acc.last_error = "Бот не найден"
+        await db.commit()
+        return
 
-    # Умный кликер (без циклов, одна попытка с задержкой)
-    async def click_btn(text_variants, delay=2.0):
-        await asyncio.sleep(delay) # Ждем, чтобы бот успел ответить
-        msgs = await client.get_messages(bot, limit=5)
+    async def click_btn(text_variants, delay=None):
+        # Если задержка не указана, берем случайную от 1.5 до 4 секунд
+        wait_time = delay if delay else random.uniform(1.5, 4.0)
+        await asyncio.sleep(wait_time)
         
+        msgs = await client.get_messages(bot, limit=5)
         for msg in msgs:
             if not msg.buttons: continue
             for row in msg.buttons:
                 for btn in row:
                     btn_text = btn.text.lower()
-                    
                     for variant in text_variants:
+                        if variant == "check" and "checks" in btn_text: continue
                         if variant in btn_text:
                             print(f"[{account_id}] -> {btn.text}", flush=True)
                             await msg.click(text=btn.text)
                             return True
-                            
-        # Рентген, если не нашли
-        all_btns = []
-        for msg in msgs:
-            if msg.buttons:
-                for row in msg.buttons:
-                    for btn in row:
-                        all_btns.append(btn.text)
-        print(f"[{account_id}] !!! Не найдено {text_variants}. Кнопки: {all_btns}", flush=True)
         return False
 
     # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(3) 
+    await asyncio.sleep(random.uniform(3, 6))
     
-    # 2. БОНУС СПИН (Ищем и русские, и английские)
-    print(f"[{account_id}] Крутим спины...", flush=True)
-    if await click_btn(["bonus spin", "бонус спин"], delay=1):
-        await click_btn(["spin", "крутить"], delay=2)
-        await asyncio.sleep(3) 
-        await click_btn(["claim", "забрать"], delay=1)
-        await click_btn(["spin", "крутить"], delay=2)
-        await asyncio.sleep(3)
+    # Подписка
+    msgs = await client.get_messages(bot, limit=5)
+    for msg in msgs:
+        if msg.buttons:
+            for row in msg.buttons:
+                for btn in row:
+                    if btn.url and "t.me" in btn.url:
+                        try:
+                            ch = await client.get_entity(btn.url.split("t.me/")[-1])
+                            await client(JoinChannelRequest(ch))
+                        except: pass
+                        
+    await click_btn(["проверить", "check subscription"], delay=random.uniform(2, 5))
+    
+    await client.send_message(bot, f"/start {REF_CODE}")
+    await asyncio.sleep(random.uniform(3, 6))
 
-    # 3. ЗАПРАШИВАЕМ БАЛАНС
-    print(f"[{account_id}] Проверяем баланс...", flush=True)
+    # 2. СПИНЫ
+    print(f"[{account_id}] Крутим спины...", flush=True)
+    if await click_btn(["bonus spin", "бонус спин"], delay=random.uniform(2, 4)):
+        await click_btn(["spin", "крутить"], delay=random.uniform(3, 6))
+        await asyncio.sleep(random.uniform(3, 5))
+        await click_btn(["claim", "забрать"], delay=random.uniform(2, 4))
+        await click_btn(["spin", "крутить"], delay=random.uniform(3, 6))
+        await asyncio.sleep(random.uniform(3, 5))
+
+    # 3. БАЛАНС
     await client.send_message(bot, "Баланс")
-    await asyncio.sleep(2)
+    await asyncio.sleep(random.uniform(2, 4))
     
     current_balance = 0.0
     msgs_bal = await client.get_messages(bot, limit=3)
     for m in msgs_bal:
         if m.text:
-            match_bal = re.search(r'[Бб]аланс:\s*([\d\.\,]+)|[Bb]alance:\s*([\d\.\,]+)', m.text)
+            match_bal = re.search(r'[Бб]аланс:\s*([\d\.]+)|[Bb]alance:\s*([\d\.]+)', m.text)
             if match_bal:
                 bal_str = (match_bal.group(1) or match_bal.group(2)).replace(',', '.')
                 current_balance = float(bal_str)
@@ -76,69 +91,46 @@ async def run_redcube(account_id: int, client, db):
         acc.balance = current_balance
         await db.commit()
 
-    # 4. СОЗДАНИЕ ЧЕКА
+    # 4. ЧЕК
     if current_balance >= 0.1:
         print(f"[{account_id}] Баланс {current_balance}$. Идем в Чеки...", flush=True)
-        
         await client.send_message(bot, f"/start {REF_CODE}")
-        await asyncio.sleep(3)
+        await asyncio.sleep(random.uniform(3, 5))
         
-        # Ищем "Checks" или "Чеки"
-        if await click_btn(["checks", "чеки"], delay=1):
-            # Ищем "Create check" или "Создать чек"
-            if await click_btn(["create check", "создать чек"], delay=1):
-                
-                if current_balance > 0.1:
-                    print(f"[{account_id}] ДЖЕКПОТ! Чек на всё ({current_balance}$)", flush=True)
-                    await click_btn(["max", "макс"], delay=1) 
-                else:
-                    print(f"[{account_id}] Обычный чек на 0.1$", flush=True)
-                    await click_btn(["min", "мин"], delay=1) 
-                    
-                # Ищем "Skip" или "Пропустить"
-                await click_btn(["skip", "пропустить"], delay=1) 
-                await click_btn(["copy", "копировать"], delay=2) 
-                
-                # Вытаскиваем ссылку
-                final_msgs = await client.get_messages(bot, limit=3)
-                check_link = None
-                
-                for msg in final_msgs:
-                    text = msg.text or ""
-                    match = re.search(r'(https://t\.me/redcubebetuize6bot\?start=[a-zA-Z0-9_]+)', text)
-                    if match: check_link = match.group(1); break
-                    if msg.buttons:
-                        for row in msg.buttons:
-                            for btn in row:
-                                if btn.url and "start=" in btn.url: check_link = btn.url; break
-                        if check_link: break
-
-                if check_link:
-                    print(f"[{account_id}] ЧЕК: {check_link}", flush=True)
-                    new_check = Check(account_id=account_id, amount_usd=current_balance, activations=1, link=check_link, status=CheckStatus.CREATED)
-                    db.add(new_check)
-                    if acc: 
-                        acc.status = AccountStatus.CHECKED
-                        acc.balance = 0.0
-                    await db.commit()
-                else:
-                    print(f"[{account_id}] ОШИБКА: Баланс {current_balance}$, но чек не создан!", flush=True)
-                    if acc:
-                        acc.status = AccountStatus.ERROR
-                        acc.last_error = "Не удалось скопировать чек"
-                    await db.commit()
+        if await click_btn(["checks", "чеки"], delay=random.uniform(2, 4)):
+            await click_btn(["create check", "создать чек"], delay=random.uniform(2, 4))
+            
+            if current_balance > 0.1:
+                await click_btn(["max", "макс"], delay=random.uniform(2, 4)) 
             else:
+                await click_btn(["min", "мин"], delay=random.uniform(2, 4)) 
+                
+            await click_btn(["skip", "пропустить"], delay=random.uniform(2, 4)) 
+            await click_btn(["copy", "копировать"], delay=random.uniform(2, 4)) 
+            
+            final_msgs = await client.get_messages(bot, limit=5)
+            check_link = None
+            for msg in final_msgs:
+                text = msg.text or ""
+                match = re.search(r'(https://t\.me/redcubebetuize6bot\?start=[a-zA-Z0-9_]+)', text)
+                if match: check_link = match.group(1); break
+
+            if check_link:
+                print(f"[{account_id}] ЧЕК: {check_link}", flush=True)
+                new_check = Check(account_id=account_id, amount_usd=current_balance, activations=1, link=check_link, status=CheckStatus.CREATED)
+                db.add(new_check)
+                if acc: 
+                    acc.status = AccountStatus.CHECKED
+                    acc.balance = 0.0
+                await db.commit()
+            else:
+                print(f"[{account_id}] ОШИБКА: Чек не создан!", flush=True)
                 if acc:
                     acc.status = AccountStatus.ERROR
-                    acc.last_error = "Не найдена кнопка Create check"
+                    acc.last_error = "Чек не создан"
                 await db.commit()
-        else:
-            if acc:
-                acc.status = AccountStatus.ERROR
-                acc.last_error = "Не найдена кнопка Checks"
-            await db.commit()
     else:
-        print(f"[{account_id}] Баланс {current_balance}$. Создавать нечего, пропуск.", flush=True)
+        print(f"[{account_id}] Баланс {current_balance}$. Пропуск.", flush=True)
         if acc: 
             acc.status = AccountStatus.CHECKED
             await db.commit()
