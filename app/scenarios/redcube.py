@@ -18,27 +18,30 @@ async def run_redcube(account_id: int, client, db):
         print(f"!!! [{account_id}] Бот не найден: {e}", flush=True)
         return
 
-    async def click_btn(text_variants, delay=None):
-        wait_time = delay if delay else random.uniform(1.5, 3.0)
-        await asyncio.sleep(wait_time)
-        
-        msgs = await client.get_messages(bot, limit=5)
-        for msg in msgs:
-            if not msg.buttons: continue
-            for row in msg.buttons:
-                for btn in row:
-                    btn_text = btn.text.lower()
-                    for variant in text_variants:
-                        if variant == "check" and "checks" in btn_text: continue
-                        if variant in btn_text:
-                            print(f"[{account_id}] -> {btn.text}", flush=True)
-                            await msg.click(text=btn.text)
-                            return True
+    async def click_btn(text_variants, delay=None, retries=3):
+        # Пытаемся найти кнопку несколько раз с паузами
+        for attempt in range(retries):
+            wait_time = delay if delay else random.uniform(2.0, 4.0)
+            await asyncio.sleep(wait_time)
+            
+            msgs = await client.get_messages(bot, limit=5)
+            for msg in msgs:
+                if not msg.buttons: continue
+                for row in msg.buttons:
+                    for btn in row:
+                        btn_text = btn.text.lower()
+                        for variant in text_variants:
+                            if variant == "check" and "checks" in btn_text: continue
+                            if variant in btn_text:
+                                print(f"[{account_id}] -> {btn.text}", flush=True)
+                                await msg.click(text=btn.text)
+                                return True
+            print(f"[{account_id}] Не найдено {text_variants} (попытка {attempt+1}/{retries})", flush=True)
         return False
 
     # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(random.uniform(3, 5))
+    await asyncio.sleep(random.uniform(4, 6))
     
     # Подписка
     msgs = await client.get_messages(bot, limit=5)
@@ -52,30 +55,23 @@ async def run_redcube(account_id: int, client, db):
                             await client(JoinChannelRequest(ch))
                         except: pass
                         
-    await click_btn(["проверить", "check"], delay=random.uniform(2, 4))
+    await click_btn(["проверить", "check"], delay=random.uniform(3, 5))
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(random.uniform(3, 5))
+    await asyncio.sleep(random.uniform(4, 6))
 
-    # 2. СПИНЫ (Исправлено)
+    # 2. СПИНЫ
     print(f"[{account_id}] Крутим спины...", flush=True)
-    
-    # Нажимаем Бонус спин
-    if await click_btn(["bonus spin", "бонус спин"], delay=random.uniform(2, 4)):
-        # Ждем появления кнопки Спин
+    if await click_btn(["bonus spin", "бонус спин"], delay=random.uniform(3, 5)):
         await asyncio.sleep(2) 
-        
-        # Крутим 1-й раз (с защитой от повторного нажатия Бонус спин)
-        if await click_btn(["spin", "крутить"], delay=random.uniform(2, 4)):
-            await asyncio.sleep(random.uniform(3, 5)) # Ждем анимацию
-            await click_btn(["claim", "забрать"], delay=random.uniform(2, 4)) # Забираем
-            
-            # Крутим 2-й раз
-            if await click_btn(["spin", "крутить"], delay=random.uniform(2, 4)):
-                await asyncio.sleep(random.uniform(3, 5))
+        if await click_btn(["spin", "крутить"], delay=random.uniform(3, 5)):
+            await asyncio.sleep(random.uniform(4, 6))
+            await click_btn(["claim", "забрать"], delay=random.uniform(3, 5))
+            if await click_btn(["spin", "крутить"], delay=random.uniform(3, 5)):
+                await asyncio.sleep(random.uniform(4, 6))
 
     # 3. БАЛАНС
     await client.send_message(bot, "Баланс")
-    await asyncio.sleep(random.uniform(2, 4))
+    await asyncio.sleep(random.uniform(3, 5))
     
     current_balance = 0.0
     msgs_bal = await client.get_messages(bot, limit=3)
@@ -95,19 +91,22 @@ async def run_redcube(account_id: int, client, db):
     # 4. ЧЕК
     if current_balance >= 0.1:
         print(f"[{account_id}] Баланс {current_balance}$. Идем в Чеки...", flush=True)
-        await client.send_message(bot, f"/start {REF_CODE}")
-        await asyncio.sleep(random.uniform(3, 5))
         
-        if await click_btn(["checks", "чеки"], delay=random.uniform(2, 4)):
-            await click_btn(["create check", "создать чек"], delay=random.uniform(2, 4))
+        # ПРИНУДИТЕЛЬНО ВОЗВРАЩАЕМ МЕНЮ И ЖДЕМ
+        await client.send_message(bot, f"/start {REF_CODE}")
+        await asyncio.sleep(random.uniform(4, 6)) 
+        
+        # Ищем кнопку Checks с 3 попытками
+        if await click_btn(["checks", "чеки"], delay=2, retries=3):
+            await click_btn(["create check", "создать чек"], delay=2, retries=3)
             
             if current_balance > 0.1:
-                await click_btn(["max", "макс"], delay=random.uniform(2, 4)) 
+                await click_btn(["max", "макс"], delay=2, retries=2) 
             else:
-                await click_btn(["min", "мин"], delay=random.uniform(2, 4)) 
+                await click_btn(["min", "мин"], delay=2, retries=2) 
                 
-            await click_btn(["skip", "пропустить"], delay=random.uniform(2, 4)) 
-            await click_btn(["copy", "копировать"], delay=random.uniform(2, 4)) 
+            await click_btn(["skip", "пропустить"], delay=2, retries=2) 
+            await click_btn(["copy", "копировать"], delay=3, retries=3) 
             
             final_msgs = await client.get_messages(bot, limit=5)
             check_link = None
@@ -125,11 +124,17 @@ async def run_redcube(account_id: int, client, db):
                     acc.balance = 0.0
                 await db.commit()
             else:
-                print(f"[{account_id}] ОШИБКА: Чек не создан!", flush=True)
+                print(f"[{account_id}] ОШИБКА: Чек не создан (ссылка не найдена)!", flush=True)
                 if acc:
                     acc.status = AccountStatus.ERROR
-                    acc.last_error = "Чек не создан"
+                    acc.last_error = "Ссылка не найдена"
                 await db.commit()
+        else:
+            print(f"[{account_id}] ОШИБКА: Не найдена кнопка Checks", flush=True)
+            if acc:
+                acc.status = AccountStatus.ERROR
+                acc.last_error = "Не найдена кнопка Checks"
+            await db.commit()
     else:
         print(f"[{account_id}] Баланс {current_balance}$. Пропуск.", flush=True)
         if acc: 
