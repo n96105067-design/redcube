@@ -15,17 +15,11 @@ async def run_redcube(account_id: int, client, db):
         bot = await client.get_entity(BOT_USERNAME)
         await client(UnblockRequest(id=bot))
     except Exception as e:
-        print(f"!!! [{account_id}] Бот не найден (возможно заморожен): {e}", flush=True)
-        acc = await db.get(Account, account_id)
-        if acc: 
-            acc.status = AccountStatus.ERROR
-            acc.last_error = "Бот не найден"
-        await db.commit()
+        print(f"!!! [{account_id}] Бот не найден: {e}", flush=True)
         return
 
     async def click_btn(text_variants, delay=None):
-        # Если задержка не указана, берем случайную от 1.5 до 4 секунд
-        wait_time = delay if delay else random.uniform(1.5, 4.0)
+        wait_time = delay if delay else random.uniform(1.5, 3.0)
         await asyncio.sleep(wait_time)
         
         msgs = await client.get_messages(bot, limit=5)
@@ -44,7 +38,7 @@ async def run_redcube(account_id: int, client, db):
 
     # 1. СТАРТ
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(random.uniform(3, 6))
+    await asyncio.sleep(random.uniform(3, 5))
     
     # Подписка
     msgs = await client.get_messages(bot, limit=5)
@@ -58,19 +52,26 @@ async def run_redcube(account_id: int, client, db):
                             await client(JoinChannelRequest(ch))
                         except: pass
                         
-    await click_btn(["проверить", "check subscription"], delay=random.uniform(2, 5))
-    
+    await click_btn(["проверить", "check"], delay=random.uniform(2, 4))
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(random.uniform(3, 6))
+    await asyncio.sleep(random.uniform(3, 5))
 
-    # 2. СПИНЫ
+    # 2. СПИНЫ (Исправлено)
     print(f"[{account_id}] Крутим спины...", flush=True)
+    
+    # Нажимаем Бонус спин
     if await click_btn(["bonus spin", "бонус спин"], delay=random.uniform(2, 4)):
-        await click_btn(["spin", "крутить"], delay=random.uniform(3, 6))
-        await asyncio.sleep(random.uniform(3, 5))
-        await click_btn(["claim", "забрать"], delay=random.uniform(2, 4))
-        await click_btn(["spin", "крутить"], delay=random.uniform(3, 6))
-        await asyncio.sleep(random.uniform(3, 5))
+        # Ждем появления кнопки Спин
+        await asyncio.sleep(2) 
+        
+        # Крутим 1-й раз (с защитой от повторного нажатия Бонус спин)
+        if await click_btn(["spin", "крутить"], delay=random.uniform(2, 4)):
+            await asyncio.sleep(random.uniform(3, 5)) # Ждем анимацию
+            await click_btn(["claim", "забрать"], delay=random.uniform(2, 4)) # Забираем
+            
+            # Крутим 2-й раз
+            if await click_btn(["spin", "крутить"], delay=random.uniform(2, 4)):
+                await asyncio.sleep(random.uniform(3, 5))
 
     # 3. БАЛАНС
     await client.send_message(bot, "Баланс")
