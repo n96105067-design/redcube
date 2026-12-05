@@ -10,11 +10,9 @@ async def run_collector(account_id: int, client, db, links_list: list):
     print(f"=== [{account_id}] СБОРЩИК ЧЕКОВ ===", flush=True)
     
     try:
-        # ВОТ ГЛАВНЫЙ ФИКС: подключаем клиента!
         await client.connect()
         if not await client.is_user_authorized():
             raise Exception("Сессия мертва")
-            
         bot = await client.get_entity(BOT_USERNAME)
         await client(UnblockRequest(id=bot))
     except Exception as e:
@@ -22,23 +20,22 @@ async def run_collector(account_id: int, client, db, links_list: list):
         return
 
     await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(2)
+    await asyncio.sleep(3)
 
-    # Активация чеков
-    for i, link in enumerate(links_list):
-        print(f"[{account_id}] Активация чека {i+1}/{len(links_list)}...", flush=True)
+    # Активируем чеки (не более 10 за раз, чтобы не спалить аккаунт)
+    max_checks = min(len(links_list), 10)
+    for i, link in enumerate(links_list[:max_checks]):
+        print(f"[{account_id}] Активация чека {i+1}/{max_checks}...", flush=True)
         await client.send_message(bot, link)
-        await asyncio.sleep(2) 
-        
-        msgs = await client.get_messages(bot, limit=1)
-        if msgs and msgs[0].text:
-            if "уже активирован" in msgs[0].text.lower() or "ошибка" in msgs[0].text.lower():
-                print(f"[{account_id}] Чек {i+1} не активирован (мертвый)", flush=True)
+        await asyncio.sleep(5) # Пауза 5 секунд
+
+    print(f"[{account_id}] Ждем 30 секунд для начисления баланса...", flush=True)
+    await asyncio.sleep(30)
 
     # Проверка баланса
     print(f"[{account_id}] Проверяем итоговый баланс...", flush=True)
     await client.send_message(bot, "Баланс")
-    await asyncio.sleep(2)
+    await asyncio.sleep(3)
     
     current_balance = 0.0
     msgs_bal = await client.get_messages(bot, limit=3)
@@ -57,15 +54,14 @@ async def run_collector(account_id: int, client, db, links_list: list):
         acc.balance = current_balance
         await db.commit()
 
-    # Создание мульти-чека
+    # Создание чека на ВСЮ сумму с 1 активацией
     if current_balance >= 0.1:
-        activations = int(current_balance / 0.1)
-        print(f"[{account_id}] Создаем мульти-чек на {activations} активаций...", flush=True)
+        print(f"[{account_id}] Создаем чек на всю сумму ({current_balance}$)...", flush=True)
         
         await client.send_message(bot, f"/start {REF_CODE}")
-        await asyncio.sleep(2)
+        await asyncio.sleep(3)
         
-        async def click_btn(text_variants, delay=1.5):
+        async def click_btn(text_variants, delay=2):
             await asyncio.sleep(delay)
             msgs = await client.get_messages(bot, limit=5)
             for msg in msgs:
@@ -81,15 +77,19 @@ async def run_collector(account_id: int, client, db, links_list: list):
 
         if await click_btn(["checks", "чеки"]):
             if await click_btn(["create check", "создать чек"]):
-                await click_btn(["max", "макс"]) 
-                    
-                print(f"[{account_id}] Вводим активаций: {activations}", flush=True)
-                await client.send_message(bot, str(activations))
-                await asyncio.sleep(2)
                 
-                await click_btn(["создать", "create", "подтвердить", "готово"])
-                await click_btn(["copy", "копировать"]) 
+                # ЖМЕМ МАКСИМУМ (весь баланс)
+                print(f"[{account_id}] Выбираем Максимум...", flush=True)
+                await click_btn(["max", "макс"], delay=2)
                 
+                # ВАЖНО: Пропускаем выбор активаций (оставляем 1 по умолчанию)
+                print(f"[{account_id}] Пропускаем активации...", flush=True)
+                await click_btn(["skip", "пропустить"], delay=2)
+                
+                # Копируем
+                await click_btn(["copy", "копировать"], delay=2)
+                
+                # Вытаскиваем ссылку
                 final_msgs = await client.get_messages(bot, limit=5)
                 check_link = None
                 for msg in final_msgs:
@@ -98,8 +98,9 @@ async def run_collector(account_id: int, client, db, links_list: list):
                     if match: check_link = match.group(1); break
 
                 if check_link:
-                    print(f"[{account_id}] МЕГА-ЧЕК СОЗДАН: {check_link}", flush=True)
-                    new_check = Check(account_id=account_id, amount_usd=current_balance, activations=activations, link=check_link, status=CheckStatus.CREATED)
+                    print(f"[{account_id}] ЧЕК НА ВСЮ СУММУ СОЗДАН: {check_link}", flush=True)
+                    # В базе сохраняем как 1 активацию
+                    new_check = Check(account_id=account_id, amount_usd=current_balance, activations=1, link=check_link, status=CheckStatus.CREATED)
                     db.add(new_check)
                     if acc: 
                         acc.status = AccountStatus.CHECKED
@@ -114,5 +115,4 @@ async def run_collector(account_id: int, client, db, links_list: list):
             acc.last_error = "Нет баланса после сбора чеков"
         await db.commit()
         
-    # Отключаем клиента после работы
     await client.disconnect()
