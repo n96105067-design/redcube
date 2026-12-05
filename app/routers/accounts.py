@@ -1,6 +1,6 @@
 import asyncio
 import os
-os.environ['TMPDIR'] = '/tmp'  # Важно для Render, чтобы не было ошибки disk I/O error
+os.environ['TMPDIR'] = '/tmp'
 import zipfile
 import tempfile
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File, Body
@@ -9,7 +9,7 @@ from sqlalchemy import select, delete, update
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from app.deps import DB, User
-from app.models import Account, AccountStatus
+from app.models import Account, AccountStatus, Check, CheckStatus
 from app.security import encrypt_session
 from app.services.runner import run_single_account, process_queue
 from app.config import get_settings
@@ -56,6 +56,33 @@ async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User, b
     background_tasks.add_task(process_queue, accounts_data, bot_name)
     return {"ok": True, "message": f"Запущено {len(accounts)} шт на бота {bot_name}"}
 
+@router.post("/collect")
+async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User):
+    from app.scenarios.collector import run_collector
+    from app.services.tg_client import get_tg_client
+    
+    result = await db.execute(select(Check).where(Check.status == CheckStatus.CREATED))
+    checks = result.scalars().all()
+    
+    if not checks:
+        return {"ok": False, "message": "Нет чеков для сбора"}
+        
+    links_list = [c.link for c in checks if c.link]
+    
+    acc_result = await db.execute(select(Account).where(Account.status.in_([AccountStatus.NEW, AccountStatus.ERROR])).limit(1))
+    acc = acc_result.scalar_one_or_none()
+    
+    if not acc:
+        return {"ok": False, "message": "Нет свободных аккаунтов для сбора"}
+        
+    try:
+        client = get_tg_client(acc.session_enc)
+        background_tasks.add_task(run_collector, acc.id, client, db, links_list)
+    except Exception as e:
+        return {"ok": False, "message": f"Ошибка создания клиента: {e}"}
+    
+    return {"ok": True, "message": f"Запущен сборщик на {len(links_list)} чеков с аккаунта {acc.phone}"}
+
 @router.post("/{account_id}/premium")
 async def toggle_premium(account_id: int, db: DB, _: User):
     acc = await db.get(Account, account_id)
@@ -96,7 +123,7 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
                 if ':' not in line: continue
                 phone, session_str = line.split(':', 1)
                 phone = phone.strip()
-                session_str = session_str.strip()
+                session_str = session_str.strip().replace(' ', '').replace('\n', '')
                 
                 existing = await db.execute(select(Account).where(Account.phone == phone))
                 if existing.scalar_one_or_none(): continue 
@@ -123,16 +150,12 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
             for root, dirs, files in os.walk(tmpdir):
                 for f in files:
                     if f.endswith('.session'):
-                        print(f"Найден файл: {f}", flush=True)
                         try:
                             client_name = os.path.join("/tmp", f).replace('.session', '')
                             client = TelegramClient(client_name, s.tg_api_id, s.tg_api_hash, timeout=10)
                             await client.connect()
                             
-                            is_auth = await client.is_user_authorized()
-                            print(f"Авторизация {f}: {is_auth}", flush=True)
-                            
-                            if is_auth:
+                            if await client.is_user_authorized():
                                 me = await client.get_me()
                                 phone = f"+{me.phone}" if me.phone else "unknown"
                                 session_str = StringSession.save(client.session)
@@ -141,16 +164,10 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
                                     enc_session = encrypt_session(session_str)
                                     db.add(Account(phone=phone, session_enc=enc_session, status=AccountStatus.NEW))
                                     added += 1
-                                    print(f"Аккаунт {phone} добавлен в базу!", flush=True)
-                                else:
-                                    print(f"Аккаунт {phone} уже есть в базе.", flush=True)
-                            else:
-                                print(f"❌ Сессия {f} не авторизована (мертвая или формат Pyrogram).", flush=True)
-                                
                             await client.disconnect()
                             await asyncio.sleep(1)
                         except Exception as e: 
-                            print(f"❌ Ошибка с файлом {f}: {e}", flush=True)
+                            print(f"Ошибка ZIP файла {f}: {e}", flush=True)
                             errors += 1
     else:
         raise HTTPException(status_code=400, detail="Только .txt или .zip")
