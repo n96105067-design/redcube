@@ -18,6 +18,9 @@
     <button onclick="deleteAll()" style="flex: 1; padding: 12px; background: #ef4444; color: #fff; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
         Удалить ВСЕ аккаунты
     </button>
+    <button onclick="collectChecks()" style="flex: 1; padding: 12px; background: #22c55e; color: #fff; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
+        Собрать все чеки в один
+    </button>
 </div>
 
 <div class="card" style="margin-bottom: 20px; border-color: #7c3aed;">
@@ -98,7 +101,7 @@ async function runAcc(id, isPrem) {
 
 async function runAll(isPrem) {
     const bot = isPrem ? document.getElementById('botSelectPrem').value : document.getElementById('botSelect').value;
-    if(!confirm(`Запустить новые аккаунты на режим ${bot}?`)) return;
+    if(!confirm(`Запустить новые аккаунты на бота ${bot}?`)) return;
     
     alert("Запускаю очередь...");
     await fetch('/api/accounts/run-all', { 
@@ -131,6 +134,13 @@ async function deleteAll() {
     alert("Удаляю...");
     await fetch('/api/accounts/delete-all', { method: 'DELETE', credentials: 'include' });
     loadAccounts();
+}
+
+async function collectChecks() {
+    if(!confirm("Запустить сборщик? Все новые чеки будут активированы на одном аккаунте.")) return;
+    alert("Запускаю сборщик...");
+    await fetch('/api/accounts/collect', { method: 'POST', credentials: 'include' });
+    setTimeout(loadAccounts, 3000);
 }
 
 document.getElementById('addForm').onsubmit = async (e) => {
