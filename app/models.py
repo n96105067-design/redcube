@@ -16,6 +16,7 @@ class AccountStatus(str, enum.Enum):
     ACTIVE = "active"
     CHECKED = "checked"
     ERROR = "error"
+    COLLECTOR = "collector" # <--- НОВЫЙ СТАТУС
 
 class CheckStatus(str, enum.Enum):
     CREATED = "created"
