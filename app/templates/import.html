@@ -1,31 +1,58 @@
 {% extends "base.html" %}
-{% block title %}Import{% endblock %}
+{% block title %}Import TXT{% endblock %}
 {% block content %}
 <div class="card">
-    <div class="k">Импорт аккаунтов</div>
+    <div class="k">Импорт сессий из TXT</div>
     <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
-        Загрузи <b>TXT</b> файл (формат: <code>+79991112233:1BVtsOK...</code>) <br>
-        или <b>ZIP</b> архив с файлами <code>.session</code>.
+        Загрузи TXT-файл, где каждая строчка это: <br>
+        <code>+79991112233:1BVtsOK...</code>
     </p>
-    <form id="importForm" style="display: flex; flex-direction: column; gap: 10px;">
-        <input type="file" id="fileInput" accept=".txt,.zip" required style="color: #fff;">
-        <button type="submit" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Загрузить</button>
-    </form>
-    <p id="msg" style="margin-top:10px; font-size:13px;"></p>
+    
+    <!-- Скрытый input, который мы вызовем через кнопку -->
+    <input type="file" id="fileInput" accept=".txt,.zip" style="display: none;" onchange="updateFileName()">
+    
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+        <button type="button" onclick="document.getElementById('fileInput').click()" style="padding:12px; background:#333; border:1px solid #555; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">
+            Выбрать файл с iPhone
+        </button>
+        <p id="fileName" style="color:#22c55e; font-size:14px; text-align:center; margin:0;">Файл не выбран</p>
+        
+        <button onclick="uploadFile()" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">
+            Загрузить
+        </button>
+    </div>
+    
+    <p id="msg" style="margin-top:10px; font-size:13px; text-align:center;"></p>
 </div>
 
 <script>
-document.getElementById('importForm').onsubmit = async (e) => {
-    e.preventDefault();
+function updateFileName() {
+    const input = document.getElementById('fileInput');
+    const fileNameDisplay = document.getElementById('fileName');
+    if (input.files.length > 0) {
+        fileNameDisplay.innerText = input.files[0].name;
+        fileNameDisplay.style.color = '#22c55e';
+    } else {
+        fileNameDisplay.innerText = 'Файл не выбран';
+        fileNameDisplay.style.color = '#8a8a99';
+    }
+}
+
+async function uploadFile() {
+    const input = document.getElementById('fileInput');
     const msg = document.getElementById('msg');
-    const file = document.getElementById('fileInput').files[0];
-    if(!file) return;
     
+    if (input.files.length === 0) {
+        alert("Сначала выбери файл!");
+        return;
+    }
+    
+    const file = input.files[0];
     const formData = new FormData();
     formData.append("file", file);
     
     msg.style.color = '#8a8a99';
-    msg.innerText = 'Загрузка и конвертация... Подожди, это может занять пару минут.';
+    msg.innerText = 'Загрузка... Подожди.';
     
     try {
         const res = await fetch('/api/accounts/import', { method: 'POST', body: formData });
@@ -39,8 +66,8 @@ document.getElementById('importForm').onsubmit = async (e) => {
         }
     } catch(e) {
         msg.style.color = '#ef4444';
-        msg.innerText = 'Ошибка сети';
+        msg.innerText = 'Ошибка сети: ' + e.message;
     }
-};
+}
 </script>
 {% endblock %}
