@@ -57,7 +57,7 @@ async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User, b
     return {"ok": True, "message": f"Запущено {len(accounts)} шт на бота {bot_name}"}
 
 @router.post("/collect")
-async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User):
+async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User, account_id: int = Body(..., embed=True)):
     from app.scenarios.collector import run_collector
     from app.services.tg_client import get_tg_client
     
@@ -65,23 +65,21 @@ async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User):
     checks = result.scalars().all()
     
     if not checks:
-        return {"ok": False, "message": "Нет чеков для сбора"}
+        raise HTTPException(status_code=400, detail="Нет чеков для сбора")
         
     links_list = [c.link for c in checks if c.link]
     
-    acc_result = await db.execute(select(Account).where(Account.status.in_([AccountStatus.NEW, AccountStatus.ERROR])).limit(1))
-    acc = acc_result.scalar_one_or_none()
-    
+    acc = await db.get(Account, account_id)
     if not acc:
-        return {"ok": False, "message": "Нет свободных аккаунтов для сбора"}
+        raise HTTPException(status_code=404, detail="Аккаунт не найден")
         
     try:
         client = get_tg_client(acc.session_enc)
         background_tasks.add_task(run_collector, acc.id, client, db, links_list)
     except Exception as e:
-        return {"ok": False, "message": f"Ошибка создания клиента: {e}"}
+        raise HTTPException(status_code=500, detail=f"Ошибка клиента: {e}")
     
-    return {"ok": True, "message": f"Запущен сборщик на {len(links_list)} чеков с аккаунта {acc.phone}"}
+    return {"ok": True, "message": f"Запущен сборщик на {len(links_list)} чеков"}
 
 @router.post("/{account_id}/premium")
 async def toggle_premium(account_id: int, db: DB, _: User):
