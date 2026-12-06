@@ -32,7 +32,12 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
                 raise Exception("Сессия мертва")
                 
             acc = await db.get(Account, account_id)
-            if acc: acc.status = AccountStatus.ACTIVE; await db.commit()
+            if acc: 
+                if acc.status == AccountStatus.COLLECTOR:
+                    print(f"!!! [{account_id}] Это аккаунт-кассир, пропускаем.", flush=True)
+                    return
+                acc.status = AccountStatus.ACTIVE
+                await db.commit()
 
             # --- СМЕНА ПРОФИЛЯ ТОЛЬКО ДЛЯ UGS И ЦЕПОЧКИ ---
             if bot_name in ["bot2", "chain"]:
