@@ -1,47 +1,76 @@
 {% extends "base.html" %}
 {% block title %}Collector{% endblock %}
 {% block content %}
-<div class="card">
-    <div class="k">Сборщик чеков</div>
+<div class="card" style="margin-bottom: 20px;">
+    <div class="k">Аккаунт-Кассир</div>
     <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
-        Выбери аккаунт, который будет активировать чеки. 
-        На него будут собираться все новые чеки, а затем создастся один мульти-чек.
+        Выбери аккаунт, который будет собирать все чеки. Он не будет участвовать в прогонах.
     </p>
     
-    <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
-        <select id="collectorAccount" style="padding:10px; background:#1a1a22; color:#fff; border:1px solid #333; border-radius:8px;">
-            <option value="">Загрузка аккаунтов...</option>
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+        <select id="collectorSelect" style="padding:10px; background:#1a1a22; color:#fff; border:1px solid #333; border-radius:8px;">
+            <option value="">Загрузка...</option>
         </select>
-        
-        <button onclick="startCollect()" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">
-            Запустить сборщик
-        </button>
+        <button onclick="assignCollector()" style="padding:10px; background:#333; border:1px solid #555; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Назначить Кассиром</button>
     </div>
+    <p id="assignMsg" style="margin-top:10px; font-size:13px;"></p>
+</div>
+
+<div class="card">
+    <div class="k">Запуск сбора</div>
+    <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
+        Все новые чеки будут активированы на Кассира.
+    </p>
+    
+    <button onclick="startCollect()" style="width:100%; padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">
+        Собрать все чеки
+    </button>
     
     <p id="msg" style="margin-top:10px; font-size:13px; text-align:center;"></p>
 </div>
 
 <script>
-async function loadCollectorAccounts() {
+let currentCollector = null;
+
+async function loadData() {
     const res = await fetch('/api/accounts');
     const accs = await res.json();
-    const select = document.getElementById('collectorAccount');
-    select.innerHTML = '<option value="">Выбери аккаунт для сбора</option>';
+    
+    const select = document.getElementById('collectorSelect');
+    select.innerHTML = '<option value="">Выбери аккаунт</option>';
     
     accs.forEach(a => {
-        // Берем только аккаунты со статусом new или error
-        if (a.status === 'new' || a.status === 'error') {
+        if (a.status === 'collector') {
+            currentCollector = a;
+            select.innerHTML = `<option value="${a.id}" selected>${a.phone} (Текущий Кассир)</option>` + select.innerHTML;
+        } else {
             select.innerHTML += `<option value="${a.id}">${a.phone} (${a.status})</option>`;
         }
     });
 }
 
+async function assignCollector() {
+    const accId = document.getElementById('collectorSelect').value;
+    const msg = document.getElementById('assignMsg');
+    if (!accId) return;
+    
+    msg.innerText = 'Назначаю...';
+    await fetch(`/api/accounts/set-collector/${accId}`, { method: 'POST' });
+    msg.style.color = '#22c55e';
+    msg.innerText = 'Аккаунт назначен Кассиром!';
+    loadData();
+}
+
 async function startCollect() {
-    const accId = document.getElementById('collectorAccount').value;
     const msg = document.getElementById('msg');
     
-    if (!accId) {
-        alert("Выбери аккаунт!");
+    // Находим аккаунт со статусом collector
+    const res = await fetch('/api/accounts');
+    const accs = await res.json();
+    const collector = accs.find(a => a.status === 'collector');
+    
+    if (!collector) {
+        alert("Сначала назначь Кассира!");
         return;
     }
     
@@ -49,7 +78,11 @@ async function startCollect() {
     msg.innerText = 'Запускаю сборщик...';
     
     try {
-        const res = await fetch(`/api/accounts/collect?account_id=${accId}`, { method: 'POST' });
+        const res = await fetch('/api/accounts/collect', { 
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ account_id: collector.id })
+        });
         const data = await res.json();
         
         if (res.ok) {
@@ -65,6 +98,6 @@ async function startCollect() {
     }
 }
 
-loadCollectorAccounts();
+loadData();
 </script>
 {% endblock %}
