@@ -16,7 +16,8 @@
     <nav>
       <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">Dashboard</a>
       <a href="/accounts" class="{% if '/accounts' in request.url.path %}active{% endif %}">Accounts</a>
-      <a href="/import" class="{% if '/import' in request.url.path %}active{% endif %}">Import TXT</a>
+      <a href="/import" class="{% if '/import' in request.url.path %}active{% endif %}">Import</a>
+      <a href="/collector" class="{% if '/collector' in request.url.path %}active{% endif %}">Collector</a>
       <a href="/checks" class="{% if '/checks' in request.url.path %}active{% endif %}">Checks</a>
     </nav>
     
