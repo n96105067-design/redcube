@@ -47,6 +47,12 @@ async def checks_page(request: Request):
         return RedirectResponse("/login", status_code=302)
     return templates.TemplateResponse("checks.html", {"request": request})
 
+@app.get("/collector")
+async def collector_page(request: Request):
+    if not request.cookies.get("rc_token"):
+        return RedirectResponse("/login", status_code=302)
+    return templates.TemplateResponse("collector.html", {"request": request})
+
 @app.get("/import")
 async def import_page(request: Request):
     if not request.cookies.get("rc_token"):
