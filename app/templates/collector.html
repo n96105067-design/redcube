@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Collector{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="k">Сборщик чеков</div>
+    <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
+        Выбери аккаунт, который будет активировать чеки. 
+        На него будут собираться все новые чеки, а затем создастся один мульти-чек.
+    </p>
+    
+    <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
+        <select id="collectorAccount" style="padding:10px; background:#1a1a22; color:#fff; border:1px solid #333; border-radius:8px;">
+            <option value="">Загрузка аккаунтов...</option>
+        </select>
+        
+        <button onclick="startCollect()" style="padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">
+            Запустить сборщик
+        </button>
+    </div>
+    
+    <p id="msg" style="margin-top:10px; font-size:13px; text-align:center;"></p>
+</div>
+
+<script>
+async function loadCollectorAccounts() {
+    const res = await fetch('/api/accounts');
+    const accs = await res.json();
+    const select = document.getElementById('collectorAccount');
+    select.innerHTML = '<option value="">Выбери аккаунт для сбора</option>';
+    
+    accs.forEach(a => {
+        // Берем только аккаунты со статусом new или error
+        if (a.status === 'new' || a.status === 'error') {
+            select.innerHTML += `<option value="${a.id}">${a.phone} (${a.status})</option>`;
+        }
+    });
+}
+
+async function startCollect() {
+    const accId = document.getElementById('collectorAccount').value;
+    const msg = document.getElementById('msg');
+    
+    if (!accId) {
+        alert("Выбери аккаунт!");
+        return;
+    }
+    
+    msg.style.color = '#8a8a99';
+    msg.innerText = 'Запускаю сборщик...';
+    
+    try {
+        const res = await fetch(`/api/accounts/collect?account_id=${accId}`, { method: 'POST' });
+        const data = await res.json();
+        
+        if (res.ok) {
+            msg.style.color = '#22c55e';
+            msg.innerText = data.message;
+        } else {
+            msg.style.color = '#ef4444';
+            msg.innerText = data.detail || 'Ошибка';
+        }
+    } catch(e) {
+        msg.style.color = '#ef4444';
+        msg.innerText = 'Ошибка сети';
+    }
+}
+
+loadCollectorAccounts();
+</script>
+{% endblock %}
