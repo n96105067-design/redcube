@@ -34,9 +34,11 @@ async def run_single_account(account_id: int, encrypted_session: str, bot_name: 
             acc = await db.get(Account, account_id)
             if acc: acc.status = AccountStatus.ACTIVE; await db.commit()
 
-            # Смена профиля
-            print(f"[{account_id}] Смена профиля...", flush=True)
-            await randomize_profile(client)
+            # --- СМЕНА ПРОФИЛЯ ТОЛЬКО ДЛЯ UGS И ЦЕПОЧКИ ---
+            if bot_name in ["bot2", "chain"]:
+                print(f"[{account_id}] Смена профиля...", flush=True)
+                await randomize_profile(client)
+            # -----------------------------------------------
 
             # Сценарии
             if bot_name == "chain":
