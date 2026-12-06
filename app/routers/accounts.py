@@ -29,6 +29,17 @@ async def list_accounts(db: DB, _: User):
         for a in accounts
     ]
 
+@router.post("/set-collector/{account_id}")
+async def set_collector(account_id: int, db: DB, _: User):
+    # Сбрасываем старый статус кассира (если был)
+    await db.execute(update(Account).where(Account.status == AccountStatus.COLLECTOR).values(status=AccountStatus.NEW))
+    # Назначаем нового
+    acc = await db.get(Account, account_id)
+    if acc:
+        acc.status = AccountStatus.COLLECTOR
+        await db.commit()
+    return {"ok": True}
+
 @router.post("/reset-all")
 async def reset_all_accounts(db: DB, _: User):
     await db.execute(update(Account).values(status=AccountStatus.NEW))
