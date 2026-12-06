@@ -4,7 +4,7 @@
 <div class="card" style="margin-bottom: 20px;">
     <div class="k">Аккаунт-Кассир</div>
     <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
-        Выбери аккаунт, который будет собирать все чеки. Он не будет участвовать в прогонах.
+        Выбери аккаунт, который будет собирать все чеки.
     </p>
     
     <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -14,6 +14,12 @@
         <button onclick="assignCollector()" style="padding:10px; background:#333; border:1px solid #555; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Назначить Кассиром</button>
     </div>
     <p id="assignMsg" style="margin-top:10px; font-size:13px;"></p>
+    
+    <!-- Блок отображения текущего кассира -->
+    <div id="currentCollectorBox" style="margin-top: 15px; padding: 10px; background: rgba(34, 197, 94, 0.1); border: 1px solid #22c55e; border-radius: 8px; display: none;">
+        <div style="font-size: 12px; color: #8a8a99;">Текущий кассир:</div>
+        <div id="currentCollectorName" style="font-size: 16px; color: #22c55e; font-weight: bold;"></div>
+    </div>
 </div>
 
 <div class="card">
@@ -30,19 +36,23 @@
 </div>
 
 <script>
-let currentCollector = null;
+let currentCollectorId = null;
 
 async function loadData() {
     const res = await fetch('/api/accounts');
     const accs = await res.json();
     
     const select = document.getElementById('collectorSelect');
-    select.innerHTML = '<option value="">Выбери аккаунт</option>';
+    select.innerHTML = '<option value="">Выбери аккаунт для назначения</option>';
+    
+    const box = document.getElementById('currentCollectorBox');
+    const name = document.getElementById('currentCollectorName');
     
     accs.forEach(a => {
         if (a.status === 'collector') {
-            currentCollector = a;
-            select.innerHTML = `<option value="${a.id}" selected>${a.phone} (Текущий Кассир)</option>` + select.innerHTML;
+            currentCollectorId = a.id;
+            box.style.display = 'block';
+            name.innerText = a.phone;
         } else {
             select.innerHTML += `<option value="${a.id}">${a.phone} (${a.status})</option>`;
         }
@@ -52,24 +62,28 @@ async function loadData() {
 async function assignCollector() {
     const accId = document.getElementById('collectorSelect').value;
     const msg = document.getElementById('assignMsg');
-    if (!accId) return;
+    if (!accId) return alert("Выбери аккаунт из списка");
     
+    msg.style.color = '#8a8a99';
     msg.innerText = 'Назначаю...';
-    await fetch(`/api/accounts/set-collector/${accId}`, { method: 'POST' });
-    msg.style.color = '#22c55e';
-    msg.innerText = 'Аккаунт назначен Кассиром!';
-    loadData();
+    
+    try {
+        const res = await fetch(`/api/accounts/set-collector/${accId}`, { method: 'POST' });
+        if(res.ok) {
+            msg.style.color = '#22c55e';
+            msg.innerText = 'Аккаунт назначен Кассиром!';
+            await loadData(); // Обновляем данные на странице
+        }
+    } catch(e) {
+        msg.style.color = '#ef4444';
+        msg.innerText = 'Ошибка сети';
+    }
 }
 
 async function startCollect() {
     const msg = document.getElementById('msg');
     
-    // Находим аккаунт со статусом collector
-    const res = await fetch('/api/accounts');
-    const accs = await res.json();
-    const collector = accs.find(a => a.status === 'collector');
-    
-    if (!collector) {
+    if (!currentCollectorId) {
         alert("Сначала назначь Кассира!");
         return;
     }
@@ -81,7 +95,7 @@ async function startCollect() {
         const res = await fetch('/api/accounts/collect', { 
             method: 'POST', 
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ account_id: collector.id })
+            body: JSON.stringify({ account_id: currentCollectorId })
         });
         const data = await res.json();
         
