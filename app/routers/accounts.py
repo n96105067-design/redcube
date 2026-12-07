@@ -150,34 +150,70 @@ async def import_accounts(db: DB, _: User, file: UploadFile = File(...)):
             zip_path = os.path.join(tmpdir, "upload.zip")
             with open(zip_path, "wb") as f:
                 f.write(content)
+            
+            # Принудительная распаковка с обработкой ошибок
             try:
                 with zipfile.ZipFile(zip_path, 'r') as z:
                     z.extractall(tmpdir)
-            except Exception:
-                raise HTTPException(status_code=400, detail="Битый ZIP")
-                
-            for root, dirs, files in os.walk(tmpdir):
-                for f in files:
-                    if f.endswith('.session'):
-                        try:
-                            client_name = os.path.join("/tmp", f).replace('.session', '')
-                            client = TelegramClient(client_name, s.tg_api_id, s.tg_api_hash, timeout=10)
-                            await client.connect()
+                print(f"✅ Архив успешно распакован. Файлов внутри: {len(os.listdir(tmpdir))}", flush=True)
+            except zipfile.BadZipFile as e:
+                print(f"❌ ОШИБКА ZIP (BadZipFile): {e}", flush=True)
+                print("Пробую найти файлы .session напрямую (без распаковки)...", flush=True)
+                # Если это не ZIP, возможно, это сразу файл .session, переименованный в .zip
+                # Пробуем обработать сам файл
+                session_files = [zip_path]
+            except Exception as e:
+                print(f"❌ ОШИБКА ZIP (Другая): {e}", flush=True)
+                raise HTTPException(status_code=400, detail=f"Ошибка ZIP: {e}")
+
+            # Ищем файлы .session
+            session_files = glob.glob(os.path.join(tmpdir, "**/*.session"), recursive=True)
+            
+            # Если в архиве не было .session, пробуем поискать внутри папки
+            if not session_files:
+                for root, dirs, files in os.walk(tmpdir):
+                    for f in files:
+                        if f.endswith('.session'):
+                            session_files.append(os.path.join(root, f))
                             
-                            if await client.is_user_authorized():
-                                me = await client.get_me()
-                                phone = f"+{me.phone}" if me.phone else "unknown"
-                                session_str = StringSession.save(client.session)
-                                existing = await db.execute(select(Account).where(Account.phone == phone))
-                                if not existing.scalar_one_or_none():
-                                    enc_session = encrypt_session(session_str)
-                                    db.add(Account(phone=phone, session_enc=enc_session, status=AccountStatus.NEW))
-                                    added += 1
-                            await client.disconnect()
-                            await asyncio.sleep(1)
-                        except Exception as e: 
-                            print(f"Ошибка ZIP файла {f}: {e}", flush=True)
-                            errors += 1
+            print(f"Найдено файлов .session: {len(session_files)}", flush=True)
+
+            for file_path in session_files:
+                try:
+                    # Если это был просто файл .session (а не ZIP), 
+                    # копируем его во временную папку с расширением .session
+                    if file_path == zip_path:
+                        real_path = os.path.join(tmpdir, "temp.session")
+                        with open(real_path, "wb") as f_out:
+                            f_out.write(content)
+                    else:
+                        real_path = file_path
+                        
+                    client_name = os.path.join("/tmp", os.path.basename(real_path)).replace('.session', '')
+                    client = TelegramClient(client_name, s.tg_api_id, s.tg_api_hash, timeout=10)
+                    await client.connect()
+                    
+                    if await client.is_user_authorized():
+                        me = await client.get_me()
+                        phone = f"+{me.phone}" if me.phone else "unknown"
+                        session_str = StringSession.save(client.session)
+                        existing = await db.execute(select(Account).where(Account.phone == phone))
+                        if not existing.scalar_one_or_none():
+                            enc_session = encrypt_session(session_str)
+                            db.add(Account(phone=phone, session_enc=enc_session, status=AccountStatus.NEW))
+                            added += 1
+                            print(f"✅ Добавлен: {phone}", flush=True)
+                        else:
+                            print(f"⚠️ Уже есть: {phone}", flush=True)
+                    else:
+                        print(f"❌ Сессия мертва: {os.path.basename(real_path)}", flush=True)
+                        errors += 1
+                        
+                    await client.disconnect()
+                    await asyncio.sleep(1)
+                except Exception as e: 
+                    print(f"❌ Ошибка файла {os.path.basename(file_path)}: {e}", flush=True)
+                    errors += 1
     else:
         raise HTTPException(status_code=400, detail="Только .txt или .zip")
 
