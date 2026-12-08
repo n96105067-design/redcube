@@ -1,4 +1,5 @@
 from __future__ import annotations
+import enum
 from datetime import datetime, timezone
 from sqlalchemy import (
     BigInteger, DateTime, Float, ForeignKey, Integer,
@@ -12,6 +13,21 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# Возвращаем классы статусов, чтобы импорты не падали
+class AccountStatus(str, enum.Enum):
+    NEW = "new"
+    ACTIVE = "active"
+    CHECKED = "checked"
+    ERROR = "error"
+    COLLECTOR = "collector"
+
+
+class CheckStatus(str, enum.Enum):
+    CREATED = "created"
+    ACTIVATED = "activated"
+    ERROR = "error"
+
+
 class Account(Base):
     __tablename__ = "accounts"
 
@@ -19,7 +35,7 @@ class Account(Base):
     phone: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     session_enc: Mapped[str] = mapped_column(Text)
     
-    # Статус теперь строка (new, active, checked, error, collector)
+    # В базе это всё еще строка, но в коде мы можем использовать AccountStatus.NEW
     status: Mapped[str] = mapped_column(String(20), default="new", index=True)
     
     points: Mapped[int] = mapped_column(Integer, default=0)
@@ -50,7 +66,6 @@ class Check(Base):
     activations: Mapped[int] = mapped_column(Integer, default=1)
     link: Mapped[str | None] = mapped_column(Text, default=None)
     
-    # Статус чека тоже строка
     status: Mapped[str] = mapped_column(String(20), default="created", index=True)
     
     created_at: Mapped[datetime] = mapped_column(
