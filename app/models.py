@@ -11,7 +11,7 @@ from app.database import Base
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
-class AccountStatus(str, enum.Enum):
+class Accountstatus: Mapped[str] = mapped_column(String(20), default="new", index=True)
     NEW = "new"
     ACTIVE = "active"
     CHECKED = "checked"
