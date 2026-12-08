@@ -6,8 +6,12 @@ from app.models import Account, AccountStatus, Check, CheckStatus
 BOT_USERNAME = "redcubebetuize6bot" 
 REF_CODE = "U1328914700"
 
-async def run_collector(account_id: int, client, db, links_list: list):
+async def run_collector(account_id: int, client, db, checks_text: str):
     print(f"=== [{account_id}] СБОРЩИК ЧЕКОВ ===", flush=True)
+    
+    # Разбираем текст на ссылки
+    links_list = [line.strip() for line in checks_text.split('\n') if line.strip()]
+    print(f"[{account_id}] Получено чеков: {len(links_list)}", flush=True)
     
     try:
         await client.connect()
@@ -22,22 +26,17 @@ async def run_collector(account_id: int, client, db, links_list: list):
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(3)
 
-    # Активация чеков через диплинк-хэш
-    max_checks = min(len(links_list), 10) # Берем 10 чеков для теста
-    for i, link in enumerate(links_list[:max_checks]):
-        print(f"[{account_id}] Активация чека {i+1}/{max_checks}...", flush=True)
+    for i, link in enumerate(links_list):
+        print(f"[{account_id}] Активация чека {i+1}/{len(links_list)}...", flush=True)
         
-        # Вытаскиваем хэш из ссылки (все, что после start=)
         match = re.search(r'start=([a-zA-Z0-9_]+)', link)
         if match:
             check_hash = match.group(1)
-            # Отправляем команду /start с хэшем
             await client.send_message(bot, f"/start {check_hash}")
             await asyncio.sleep(5)
         else:
-            print(f"[{account_id}] Неверный формат ссылки: {link}", flush=True)
+            print(f"[{account_id}] Неверный формат: {link}", flush=True)
 
-    # Проверка баланса
     print(f"[{account_id}] Проверяем баланс...", flush=True)
     await client.send_message(bot, "Баланс")
     await asyncio.sleep(3)
@@ -59,7 +58,6 @@ async def run_collector(account_id: int, client, db, links_list: list):
         acc.balance = current_balance
         await db.commit()
 
-    # Создание мульти-чека
     if current_balance >= 0.1:
         activations = int(current_balance / 0.1)
         print(f"[{account_id}] Создаем чек на {current_balance}$...", flush=True)
@@ -84,8 +82,6 @@ async def run_collector(account_id: int, client, db, links_list: list):
         if await click_btn(["checks", "чеки"]):
             if await click_btn(["create check", "создать чек"]):
                 await click_btn(["max", "макс"]) 
-                
-                # Пропускаем выбор активаций (1 шт по умолчанию)
                 await click_btn(["skip", "пропустить"])
                 await click_btn(["copy", "копировать"]) 
                 
@@ -97,7 +93,7 @@ async def run_collector(account_id: int, client, db, links_list: list):
                     if match: check_link = match.group(1); break
 
                 if check_link:
-                    print(f"[{account_id}] ЧЕК СОЗДАН: {check_link}", flush=True)
+                    print(f"[{account_id}] МЕГА-ЧЕК: {check_link}", flush=True)
                     new_check = Check(account_id=account_id, amount_usd=current_balance, activations=1, link=check_link, status=CheckStatus.CREATED)
                     db.add(new_check)
                     if acc: 
@@ -107,10 +103,10 @@ async def run_collector(account_id: int, client, db, links_list: list):
                 else:
                     print(f"[{account_id}] ОШИБКА: Ссылка не найдена!", flush=True)
     else:
-        print(f"[{account_id}] Баланс {current_balance}$. Создавать нечего.", flush=True)
+        print(f"[{account_id}] Баланс {current_balance}$. Пропуск.", flush=True)
         if acc: 
             acc.status = AccountStatus.ERROR
-            acc.last_error = "Нет баланса после сбора чеков"
+            acc.last_error = "Нет баланса после сбора"
         await db.commit()
         
     await client.disconnect()
