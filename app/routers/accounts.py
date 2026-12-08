@@ -68,29 +68,31 @@ async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User, b
     return {"ok": True, "message": f"Запущено {len(accounts)} шт на бота {bot_name}"}
 
 @router.post("/collect")
-async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User, account_id: int = Body(..., embed=True)):
+async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User, payload: dict = Body(...)):
     from app.scenarios.collector import run_collector
     from app.services.tg_client import get_tg_client
     
-    result = await db.execute(select(Check).where(Check.status == CheckStatus.CREATED))
-    checks = result.scalars().all()
+    account_id = payload.get("account_id")
+    checks_text = payload.get("checks_text", "")
     
-    if not checks:
-        raise HTTPException(status_code=400, detail="Нет чеков для сбора")
+    if not account_id or not checks_text:
+        raise HTTPException(status_code=400, detail="Нет аккаунта или чеков")
         
-    links_list = [c.link for c in checks if c.link]
-    
     acc = await db.get(Account, account_id)
     if not acc:
         raise HTTPException(status_code=404, detail="Аккаунт не найден")
         
+    # Сохраняем чеки в файл, чтобы они не потерялись
+    with open("checks.txt", "w", encoding="utf-8") as f:
+        f.write(checks_text)
+        
     try:
         client = get_tg_client(acc.session_enc)
-        background_tasks.add_task(run_collector, acc.id, client, db, links_list)
+        background_tasks.add_task(run_collector, acc.id, client, db, checks_text)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Ошибка клиента: {e}")
     
-    return {"ok": True, "message": f"Запущен сборщик на {len(links_list)} чеков"}
+    return {"ok": True, "message": f"Сборщик запущен. Чеки сохранены в файл."}
 
 @router.post("/{account_id}/premium")
 async def toggle_premium(account_id: int, db: DB, _: User):
