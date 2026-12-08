@@ -2,34 +2,23 @@
 {% block title %}Collector{% endblock %}
 {% block content %}
 <div class="card" style="margin-bottom: 20px;">
-    <div class="k">Аккаунт-Кассир</div>
+    <div class="k">Сборщик чеков</div>
     <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
-        Выбери аккаунт, который будет собирать все чеки.
+        Вставь ссылки на чеки (каждая с новой строки). Они сохранятся в файл, и робот их активирует.
     </p>
     
     <div style="display: flex; flex-direction: column; gap: 10px;">
         <select id="collectorSelect" style="padding:10px; background:#1a1a22; color:#fff; border:1px solid #333; border-radius:8px;">
-            <option value="">Загрузка...</option>
+            <option value="">Выбери аккаунт-кассир</option>
         </select>
         <button onclick="assignCollector()" style="padding:10px; background:#333; border:1px solid #555; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">Назначить Кассиром</button>
     </div>
     <p id="assignMsg" style="margin-top:10px; font-size:13px;"></p>
     
-    <!-- Блок отображения текущего кассира -->
-    <div id="currentCollectorBox" style="margin-top: 15px; padding: 10px; background: rgba(34, 197, 94, 0.1); border: 1px solid #22c55e; border-radius: 8px; display: none;">
-        <div style="font-size: 12px; color: #8a8a99;">Текущий кассир:</div>
-        <div id="currentCollectorName" style="font-size: 16px; color: #22c55e; font-weight: bold;"></div>
-    </div>
-</div>
-
-<div class="card">
-    <div class="k">Запуск сбора</div>
-    <p style="color:#8a8a99; font-size:13px; margin: 10px 0;">
-        Все новые чеки будут активированы на Кассира.
-    </p>
+    <textarea id="checksInput" placeholder="https://t.me/redcubebetuize6bot?start=..." style="margin-top: 15px; width: 100%; min-height: 120px; padding:10px; background:#1a1a22; border:1px solid #333; color:#fff; border-radius:8px; font-family: monospace; font-size: 12px;"></textarea>
     
-    <button onclick="startCollect()" style="width:100%; padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">
-        Собрать все чеки
+    <button onclick="startCollect()" style="margin-top:10px; width:100%; padding:12px; background:linear-gradient(90deg,#e11d48,#7c3aed); border:none; color:#fff; font-weight:bold; border-radius:8px; cursor:pointer;">
+        Запустить сборщик
     </button>
     
     <p id="msg" style="margin-top:10px; font-size:13px; text-align:center;"></p>
@@ -43,16 +32,12 @@ async function loadData() {
     const accs = await res.json();
     
     const select = document.getElementById('collectorSelect');
-    select.innerHTML = '<option value="">Выбери аккаунт для назначения</option>';
-    
-    const box = document.getElementById('currentCollectorBox');
-    const name = document.getElementById('currentCollectorName');
+    select.innerHTML = '<option value="">Выбери аккаунт</option>';
     
     accs.forEach(a => {
         if (a.status === 'collector') {
             currentCollectorId = a.id;
-            box.style.display = 'block';
-            name.innerText = a.phone;
+            select.innerHTML = `<option value="${a.id}" selected>${a.phone} (Текущий Кассир)</option>` + select.innerHTML;
         } else {
             select.innerHTML += `<option value="${a.id}">${a.phone} (${a.status})</option>`;
         }
@@ -72,7 +57,11 @@ async function assignCollector() {
         if(res.ok) {
             msg.style.color = '#22c55e';
             msg.innerText = 'Аккаунт назначен Кассиром!';
-            await loadData(); // Обновляем данные на странице
+            await loadData();
+        } else {
+            const err = await res.json();
+            msg.style.color = '#ef4444';
+            msg.innerText = err.detail || 'Ошибка';
         }
     } catch(e) {
         msg.style.color = '#ef4444';
@@ -81,10 +70,15 @@ async function assignCollector() {
 }
 
 async function startCollect() {
+    const checksText = document.getElementById('checksInput').value;
     const msg = document.getElementById('msg');
     
     if (!currentCollectorId) {
         alert("Сначала назначь Кассира!");
+        return;
+    }
+    if (!checksText.trim()) {
+        alert("Вставь ссылки на чеки!");
         return;
     }
     
@@ -95,7 +89,10 @@ async function startCollect() {
         const res = await fetch('/api/accounts/collect', { 
             method: 'POST', 
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ account_id: currentCollectorId })
+            body: JSON.stringify({ 
+                account_id: currentCollectorId,
+                checks_text: checksText
+            })
         });
         const data = await res.json();
         
