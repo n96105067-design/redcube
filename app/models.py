@@ -11,12 +11,12 @@ from app.database import Base
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
-class Accountstatus: Mapped[str] = mapped_column(String(20), default="new", index=True)
+class AccountStatus(str, enum.Enum):
     NEW = "new"
     ACTIVE = "active"
     CHECKED = "checked"
     ERROR = "error"
-    COLLECTOR = "collector" # <--- НОВЫЙ СТАТУС
+    COLLECTOR = "collector"
 
 class CheckStatus(str, enum.Enum):
     CREATED = "created"
@@ -28,10 +28,11 @@ class Account(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     phone: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     session_enc: Mapped[str] = mapped_column(Text)
-    status: Mapped[AccountStatus] = mapped_column(Enum(AccountStatus, name="account_status"), default=AccountStatus.NEW, index=True)
+    # ИЗМЕНЕНО: Теперь это строка, а не Enum
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
     points: Mapped[int] = mapped_column(Integer, default=0)
     balance: Mapped[float] = mapped_column(Float, default=0.0)
-    is_premium: Mapped[bool] = mapped_column(default=False) # НОВОЕ ПОЛЕ
+    is_premium: Mapped[bool] = mapped_column(default=False)
     last_error: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -45,7 +46,7 @@ class Check(Base):
     amount_usd: Mapped[float] = mapped_column(Float, default=0.10)
     activations: Mapped[int] = mapped_column(Integer, default=1)
     link: Mapped[str | None] = mapped_column(Text, default=None)
-    status: Mapped[CheckStatus] = mapped_column(Enum(CheckStatus, name="check_status"), default=CheckStatus.CREATED, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="created", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     account: Mapped[Account] = relationship(back_populates="checks")
 
