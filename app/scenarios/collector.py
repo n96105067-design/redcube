@@ -1,5 +1,6 @@
 import asyncio
 import re
+import os
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.tl.functions.contacts import UnblockRequest
@@ -13,13 +14,18 @@ REF_CODE = "U1328914700"
 async def run_collector(account_id: int, encrypted_session: str, db, checks_text: str):
     print(f"=== [{account_id}] СБОРЩИК ЧЕКОВ ===", flush=True)
     
+    # Читаем, на каком чеке мы остановились
+    start_index = 0
+    if os.path.exists("progress.txt"):
+        with open("progress.txt", "r") as f:
+            start_index = int(f.read().strip())
+            
     links_list = [line.strip() for line in checks_text.split('\n') if line.strip()]
-    print(f"[{account_id}] Получено чеков: {len(links_list)}", flush=True)
+    print(f"[{account_id}] Всего чеков: {len(links_list)}. Начинаем с {start_index+1}-го.", flush=True)
     
     s = get_settings()
     session_str = decrypt_session(encrypted_session)
     
-    # Создаем клиента
     client = TelegramClient(
         StringSession(session_str),
         s.tg_api_id,
@@ -37,11 +43,6 @@ async def run_collector(account_id: int, encrypted_session: str, db, checks_text
         await client(UnblockRequest(id=bot))
     except Exception as e:
         print(f"!!! [{account_id}] Ошибка подключения: {e}", flush=True)
-        acc = await db.get(Account, account_id)
-        if acc:
-            acc.status = "error"
-            acc.last_error = f"Ошибка подключения: {e}"
-        await db.commit()
         await client.disconnect()
         return
 
@@ -49,31 +50,30 @@ async def run_collector(account_id: int, encrypted_session: str, db, checks_text
         await client.send_message(bot, f"/start {REF_CODE}")
         await asyncio.sleep(3)
         
-        # ОГРАНИЧЕНИЕ: не более 20 чеков за раз
-        max_checks = min(len(links_list), 20)
-        for i, link in enumerate(links_list[:max_checks]):
-            print(f"[{account_id}] Активация чека {i+1}/{max_checks}...", flush=True)
+        # Активируем чеки, начиная с start_index
+        for i in range(start_index, len(links_list)):
+            link = links_list[i]
+            print(f"[{account_id}] Активация чека {i+1}/{len(links_list)}...", flush=True)
             
             match = re.search(r'start=([a-zA-Z0-9_]+)', link)
             if match:
                 check_hash = match.group(1)
                 await client.send_message(bot, f"/start {check_hash}")
-                # ПАУЗА 15 СЕКУНД
-                await asyncio.sleep(15) 
+                await asyncio.sleep(15) # Пауза 15 секунд
+                
+                # Сохраняем прогресс после каждого успешного чека
+                with open("progress.txt", "w") as f:
+                    f.write(str(i + 1))
             else:
                 print(f"[{account_id}] Неверный формат: {link}", flush=True)
                 
     except Exception as e:
-        print(f"!!! [{account_id}] Ошибка активации (FloodWait?): {e}", flush=True)
-        acc = await db.get(Account, account_id)
-        if acc:
-            acc.status = "error"
-            acc.last_error = f"Ошибка активации: {e}"
-        await db.commit()
+        print(f"!!! [{account_id}] ОШИБКА (возможно FloodWait): {e}", flush=True)
+        print(f"[{account_id}] Прогресс сохранен. При следующем запуске продолжит с этого места.", flush=True)
         await client.disconnect()
         return
 
-    # Проверка баланса и создание чека
+    # Проверка баланса
     print(f"[{account_id}] Проверяем баланс...", flush=True)
     await client.send_message(bot, "Баланс")
     await asyncio.sleep(3)
@@ -95,6 +95,7 @@ async def run_collector(account_id: int, encrypted_session: str, db, checks_text
         acc.balance = current_balance
         await db.commit()
 
+    # Создание чека
     if current_balance >= 0.1:
         print(f"[{account_id}] Создаем чек на {current_balance}$...", flush=True)
         
@@ -136,6 +137,9 @@ async def run_collector(account_id: int, encrypted_session: str, db, checks_text
                         acc.status = "checked"
                         acc.balance = 0.0
                     await db.commit()
+                    # После создания чека обнуляем прогресс
+                    if os.path.exists("progress.txt"):
+                        os.remove("progress.txt")
                 else:
                     print(f"[{account_id}] ОШИБКА: Ссылка не найдена!", flush=True)
     else:
