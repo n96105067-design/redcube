@@ -1,17 +1,33 @@
 import asyncio
 import re
+from telethon import TelegramClient
+from telethon.sessions import StringSession
 from telethon.tl.functions.contacts import UnblockRequest
 from app.models import Account, AccountStatus, Check, CheckStatus
+from app.security import decrypt_session
+from app.config import get_settings
 
 BOT_USERNAME = "redcubebetuize6bot" 
 REF_CODE = "U1328914700"
 
-async def run_collector(account_id: int, client, db, checks_text: str):
+async def run_collector(account_id: int, encrypted_session: str, db, checks_text: str):
     print(f"=== [{account_id}] СБОРЩИК ЧЕКОВ ===", flush=True)
     
-    # Разбираем текст на ссылки
     links_list = [line.strip() for line in checks_text.split('\n') if line.strip()]
     print(f"[{account_id}] Получено чеков: {len(links_list)}", flush=True)
+    
+    s = get_settings()
+    session_str = decrypt_session(encrypted_session)
+    
+    # Создаем клиента прямо здесь
+    client = TelegramClient(
+        StringSession(session_str),
+        s.tg_api_id,
+        s.tg_api_hash,
+        device_model="iPhone 14 Pro",
+        system_version="iOS 16.5",
+        app_version="10.2.1"
+    )
     
     try:
         await client.connect()
@@ -26,17 +42,19 @@ async def run_collector(account_id: int, client, db, checks_text: str):
     await client.send_message(bot, f"/start {REF_CODE}")
     await asyncio.sleep(3)
 
-    for i, link in enumerate(links_list):
-        print(f"[{account_id}] Активация чека {i+1}/{len(links_list)}...", flush=True)
+    max_checks = min(len(links_list), 50)
+    for i, link in enumerate(links_list[:max_checks]):
+        print(f"[{account_id}] Активация чека {i+1}/{max_checks}...", flush=True)
         
         match = re.search(r'start=([a-zA-Z0-9_]+)', link)
         if match:
             check_hash = match.group(1)
             await client.send_message(bot, f"/start {check_hash}")
-            await asyncio.sleep(5)
+            await asyncio.sleep(15) # Пауза 15 сек
         else:
             print(f"[{account_id}] Неверный формат: {link}", flush=True)
 
+    # Проверка баланса и создание чека
     print(f"[{account_id}] Проверяем баланс...", flush=True)
     await client.send_message(bot, "Баланс")
     await asyncio.sleep(3)
@@ -59,7 +77,6 @@ async def run_collector(account_id: int, client, db, checks_text: str):
         await db.commit()
 
     if current_balance >= 0.1:
-        activations = int(current_balance / 0.1)
         print(f"[{account_id}] Создаем чек на {current_balance}$...", flush=True)
         
         await client.send_message(bot, f"/start {REF_CODE}")
@@ -94,10 +111,10 @@ async def run_collector(account_id: int, client, db, checks_text: str):
 
                 if check_link:
                     print(f"[{account_id}] МЕГА-ЧЕК: {check_link}", flush=True)
-                    new_check = Check(account_id=account_id, amount_usd=current_balance, activations=1, link=check_link, status=CheckStatus.CREATED)
+                    new_check = Check(account_id=account_id, amount_usd=current_balance, activations=1, link=check_link, status="created")
                     db.add(new_check)
                     if acc: 
-                        acc.status = AccountStatus.CHECKED
+                        acc.status = "checked"
                         acc.balance = 0.0
                     await db.commit()
                 else:
@@ -105,7 +122,7 @@ async def run_collector(account_id: int, client, db, checks_text: str):
     else:
         print(f"[{account_id}] Баланс {current_balance}$. Пропуск.", flush=True)
         if acc: 
-            acc.status = AccountStatus.ERROR
+            acc.status = "error"
             acc.last_error = "Нет баланса после сбора"
         await db.commit()
         
