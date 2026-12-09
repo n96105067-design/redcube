@@ -19,7 +19,7 @@ async def run_collector(account_id: int, encrypted_session: str, db, checks_text
     s = get_settings()
     session_str = decrypt_session(encrypted_session)
     
-    # Создаем клиента прямо здесь
+    # Создаем клиента
     client = TelegramClient(
         StringSession(session_str),
         s.tg_api_id,
@@ -37,22 +37,41 @@ async def run_collector(account_id: int, encrypted_session: str, db, checks_text
         await client(UnblockRequest(id=bot))
     except Exception as e:
         print(f"!!! [{account_id}] Ошибка подключения: {e}", flush=True)
+        acc = await db.get(Account, account_id)
+        if acc:
+            acc.status = "error"
+            acc.last_error = f"Ошибка подключения: {e}"
+        await db.commit()
+        await client.disconnect()
         return
 
-    await client.send_message(bot, f"/start {REF_CODE}")
-    await asyncio.sleep(3)
-
-    max_checks = min(len(links_list), 50)
-    for i, link in enumerate(links_list[:max_checks]):
-        print(f"[{account_id}] Активация чека {i+1}/{max_checks}...", flush=True)
+    try:
+        await client.send_message(bot, f"/start {REF_CODE}")
+        await asyncio.sleep(3)
         
-        match = re.search(r'start=([a-zA-Z0-9_]+)', link)
-        if match:
-            check_hash = match.group(1)
-            await client.send_message(bot, f"/start {check_hash}")
-            await asyncio.sleep(15) # Пауза 15 сек
-        else:
-            print(f"[{account_id}] Неверный формат: {link}", flush=True)
+        # ОГРАНИЧЕНИЕ: не более 20 чеков за раз
+        max_checks = min(len(links_list), 20)
+        for i, link in enumerate(links_list[:max_checks]):
+            print(f"[{account_id}] Активация чека {i+1}/{max_checks}...", flush=True)
+            
+            match = re.search(r'start=([a-zA-Z0-9_]+)', link)
+            if match:
+                check_hash = match.group(1)
+                await client.send_message(bot, f"/start {check_hash}")
+                # ПАУЗА 15 СЕКУНД
+                await asyncio.sleep(15) 
+            else:
+                print(f"[{account_id}] Неверный формат: {link}", flush=True)
+                
+    except Exception as e:
+        print(f"!!! [{account_id}] Ошибка активации (FloodWait?): {e}", flush=True)
+        acc = await db.get(Account, account_id)
+        if acc:
+            acc.status = "error"
+            acc.last_error = f"Ошибка активации: {e}"
+        await db.commit()
+        await client.disconnect()
+        return
 
     # Проверка баланса и создание чека
     print(f"[{account_id}] Проверяем баланс...", flush=True)
