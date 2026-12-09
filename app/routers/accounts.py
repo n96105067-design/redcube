@@ -70,7 +70,6 @@ async def run_all_accounts(background_tasks: BackgroundTasks, db: DB, _: User, b
 @router.post("/collect")
 async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User, payload: dict = Body(...)):
     from app.scenarios.collector import run_collector
-    from app.services.tg_client import get_tg_client
     
     account_id = payload.get("account_id")
     checks_text = payload.get("checks_text", "")
@@ -82,17 +81,14 @@ async def collect_checks(background_tasks: BackgroundTasks, db: DB, _: User, pay
     if not acc:
         raise HTTPException(status_code=404, detail="Аккаунт не найден")
         
-    # Сохраняем чеки в файл, чтобы они не потерялись
+    # Сохраняем чеки в файл
     with open("checks.txt", "w", encoding="utf-8") as f:
         f.write(checks_text)
         
-    try:
-        client = get_tg_client(acc.session_enc)
-        background_tasks.add_task(run_collector, acc.id, client, db, checks_text)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Ошибка клиента: {e}")
+    # Передаем зашифрованную сессию в фоновую задачу
+    background_tasks.add_task(run_collector, acc.id, acc.session_enc, db, checks_text)
     
-    return {"ok": True, "message": f"Сборщик запущен. Чеки сохранены в файл."}
+    return {"ok": True, "message": f"Сборщик запущен. Чеки сохранены."}
 
 @router.post("/{account_id}/premium")
 async def toggle_premium(account_id: int, db: DB, _: User):
