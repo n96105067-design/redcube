@@ -94,10 +94,14 @@ async def run_redcube(account_id: int, client, db):
 
             if check_link:
                 print(f"[{account_id}] ЧЕК: {check_link}", flush=True)
-                # СОХРАНЯЕМ В ФАЙЛ, А НЕ В БАЗУ
-                with open("checks.txt", "a", encoding="utf-8") as f:
-                    f.write(f"{check_link}\n")
-                    
+                new_check = Check(
+                    account_id=account_id, 
+                    amount_usd=current_balance, 
+                    activations=1, 
+                    link=check_link, 
+                    status="created"
+                )
+                db.add(new_check)
                 if acc: 
                     acc.status = AccountStatus.CHECKED
                     acc.balance = 0.0
