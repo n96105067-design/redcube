@@ -8,20 +8,7 @@ from app.routers import auth, dashboard, accounts, checks
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from app.database import get_engine
-    from app.models import Base
-    from sqlalchemy import text
-    
     await init_db()
-    
-    # ВРЕМЕННО: Очищаем таблицу чеков от старых данных, чтобы починить ошибку 500
-    try:
-        async with get_engine().begin() as conn:
-            await conn.execute(text("DELETE FROM checks;"))
-        print("✅ Таблица чеков очищена от старых записей", flush=True)
-    except Exception as e:
-        print(f"⚠️ Не удалось очистить чеки: {e}", flush=True)
-
     yield
 
 app = FastAPI(title="RedCube Automation", version="1.0.0", lifespan=lifespan)
